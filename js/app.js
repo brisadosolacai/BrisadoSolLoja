@@ -1861,6 +1861,11 @@
         break;
       case "pedidos":
         renderOrdersView();
+        if (S.isApiEnabled() && S.getCurrentAccount()) {
+          S.initSession().then(() => {
+            if (parseRoute().view === "pedidos") renderOrdersView();
+          });
+        }
         break;
       case "conta":
         renderAccountView();

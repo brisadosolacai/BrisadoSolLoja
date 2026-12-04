@@ -2520,6 +2520,200 @@ p {
 }
 
 /* ==========================================================================
+   Painel do Lojista (lojista.html)
+   ========================================================================== */
+.kpi-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.kpi-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.admin-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.admin-order-card {
+  background: #ffffff;
+  border-radius: 22px;
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--purple);
+  box-shadow: var(--shadow-card);
+  padding: 22px 24px;
+}
+
+.admin-order-card.st-enviado {
+  border-left-color: var(--gold);
+}
+
+.admin-order-card.st-preparando {
+  border-left-color: var(--purple);
+}
+
+.admin-order-card.st-saiu {
+  border-left-color: var(--pink);
+}
+
+.admin-order-card.st-concluido {
+  border-left-color: var(--green);
+}
+
+.admin-order-card.st-cancelado {
+  border-left-color: var(--danger);
+  opacity: 0.78;
+}
+
+.admin-customer-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+  font-size: 0.86rem;
+}
+
+.admin-customer-strip strong {
+  color: var(--text-dark);
+}
+
+.admin-note-box {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--gold-soft);
+  color: #6b4300;
+  font-size: 0.84rem;
+  margin-bottom: 14px;
+}
+
+.status-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 14px 0;
+}
+
+.status-step-btn {
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--border);
+  background: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-body);
+  transition: all 0.16s ease;
+}
+
+.status-step-btn:hover {
+  border-color: var(--purple);
+  color: var(--purple);
+}
+
+.status-step-btn.active {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: #ffffff;
+}
+
+.status-step-btn.active.st-enviado {
+  background: #d97706;
+  border-color: #d97706;
+}
+
+.status-step-btn.active.st-saiu {
+  background: var(--pink);
+  border-color: var(--pink);
+}
+
+.status-step-btn.active.st-concluido {
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.status-step-btn.active.st-cancelado {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.customers-table-wrap {
+  background: #ffffff;
+  border-radius: 22px;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  overflow-x: auto;
+}
+
+.customers-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 700px;
+}
+
+.customers-table th,
+.customers-table td {
+  padding: 14px 18px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.customers-table th {
+  background: var(--purple-soft);
+  color: var(--purple);
+  font-weight: 700;
+}
+
+.customers-table tr:last-child td {
+  border-bottom: none;
+}
+
+@media (max-width: 1020px) {
+  .kpi-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  body.admin-body {
+    padding-bottom: 0;
+  }
+  .admin-topbar .topbar-inner {
+    height: auto;
+    padding: 12px 0;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .admin-topbar .topbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .admin-topbar .topbar-actions .btn-sm {
+    padding: 7px 12px;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 680px) {
+  .kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
    Responsividade (Tablet & Mobile App)
    ========================================================================== */
 @media (max-width: 1120px) {
