@@ -1881,7 +1881,7 @@
 
           <div class="field-group">
             <label for="expUnitInput">Embalagem / Unid.</label>
-            <input type="text" id="expUnitInput" value="${S.escapeHtml(initUnit)}" placeholder="Ex: Caixa 10L, kg, fardo">
+            <input type="text" id="expUnitInput" value="${S.escapeHtml(initUnit)}" placeholder="Ex: Caixa 5L, kg, fardo">
           </div>
 
           <div class="field-group">
