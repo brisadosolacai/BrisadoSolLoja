@@ -29,7 +29,11 @@ function ensureDb() {
   if (!fs.existsSync(DB_PATH)) {
     fs.writeFileSync(
       DB_PATH,
-      JSON.stringify({ nextOrderSeq: 1001, adminPin: "1234", accounts: {}, orders: [] }, null, 2),
+      JSON.stringify(
+        { nextOrderSeq: 1001, adminPin: "1234", accounts: {}, orders: [], expenses: [], supplyCosts: {} },
+        null,
+        2
+      ),
       "utf-8"
     );
   }
@@ -43,10 +47,12 @@ function readDb() {
       nextOrderSeq: Number(parsed.nextOrderSeq || 1001),
       adminPin: String(parsed.adminPin || "1234"),
       accounts: parsed.accounts || {},
-      orders: Array.isArray(parsed.orders) ? parsed.orders : []
+      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+      expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+      supplyCosts: parsed.supplyCosts && typeof parsed.supplyCosts === "object" ? parsed.supplyCosts : {}
     };
   } catch {
-    return { nextOrderSeq: 1001, adminPin: "1234", accounts: {}, orders: [] };
+    return { nextOrderSeq: 1001, adminPin: "1234", accounts: {}, orders: [], expenses: [], supplyCosts: {} };
   }
 }
 
@@ -271,6 +277,93 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     } catch {
       return sendJson(res, 400, { error: "Dados inválidos." });
+    }
+  }
+
+  // API Lojista (Finanças): Listar despesas de insumos e custos customizados
+  if (pathname === "/api/admin/finance" && req.method === "GET") {
+    const db = readDb();
+    const pin = parsedUrl.searchParams.get("pin") || "";
+    if (pin !== db.adminPin) {
+      return sendJson(res, 401, { error: "PIN do lojista incorreto." });
+    }
+    return sendJson(res, 200, {
+      expenses: db.expenses,
+      supplyCosts: db.supplyCosts
+    });
+  }
+
+  // API Lojista (Finanças): Cadastrar ou atualizar uma despesa de compra
+  if (pathname === "/api/admin/expenses" && req.method === "POST") {
+    try {
+      const body = await parseBody(req);
+      const db = readDb();
+      if (String(body.pin || "") !== db.adminPin) {
+        return sendJson(res, 401, { error: "PIN do lojista incorreto." });
+      }
+      const exp = body.expense || {};
+      const itemName = String(exp.itemName || "").trim();
+      const totalCost = Number(exp.totalCost || 0);
+      if (!itemName || !isFinite(totalCost) || totalCost <= 0) {
+        return sendJson(res, 400, { error: "Informe o nome do produto e um valor total válido." });
+      }
+      const now = new Date().toISOString();
+      const record = {
+        id: exp.id ? String(exp.id) : `EXP-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        date: String(exp.date || now.slice(0, 10)).slice(0, 10),
+        category: String(exp.category || "operacional"),
+        supplyId: String(exp.supplyId || ""),
+        itemName,
+        qty: Math.max(0.01, Number(exp.qty || 1)),
+        unit: String(exp.unit || "un").trim(),
+        unitPrice: Number(exp.unitPrice || totalCost),
+        totalCost: Number(totalCost.toFixed(2)),
+        supplier: String(exp.supplier || "").trim(),
+        payment: String(exp.payment || "Pix").trim(),
+        notes: String(exp.notes || "").trim(),
+        createdAt: exp.createdAt || now,
+        updatedAt: now
+      };
+      const idx = db.expenses.findIndex((e) => e.id === record.id);
+      if (idx !== -1) {
+        db.expenses[idx] = record;
+      } else {
+        db.expenses.unshift(record);
+      }
+      db.expenses.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      writeDb(db);
+      return sendJson(res, 200, { ok: true, expense: record, expenses: db.expenses });
+    } catch {
+      return sendJson(res, 400, { error: "Erro ao salvar despesa." });
+    }
+  }
+
+  // API Lojista (Finanças): Excluir uma despesa de compra
+  if (pathname.startsWith("/api/admin/expenses/") && req.method === "DELETE") {
+    const expId = decodeURIComponent(pathname.replace("/api/admin/expenses/", ""));
+    const db = readDb();
+    const pin = parsedUrl.searchParams.get("pin") || "";
+    if (pin !== db.adminPin) {
+      return sendJson(res, 401, { error: "PIN do lojista incorreto." });
+    }
+    db.expenses = db.expenses.filter((e) => e.id !== expId);
+    writeDb(db);
+    return sendJson(res, 200, { ok: true, id: expId, expenses: db.expenses });
+  }
+
+  // API Lojista (Finanças): Salvar tabela customizada de custos/rendimentos de insumos
+  if (pathname === "/api/admin/supply-costs" && req.method === "PUT") {
+    try {
+      const body = await parseBody(req);
+      const db = readDb();
+      if (String(body.pin || "") !== db.adminPin) {
+        return sendJson(res, 401, { error: "PIN do lojista incorreto." });
+      }
+      db.supplyCosts = body.supplyCosts && typeof body.supplyCosts === "object" ? body.supplyCosts : {};
+      writeDb(db);
+      return sendJson(res, 200, { ok: true, supplyCosts: db.supplyCosts });
+    } catch {
+      return sendJson(res, 400, { error: "Erro ao salvar custos de insumos." });
     }
   }
 

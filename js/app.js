@@ -26,8 +26,7 @@
     },
     premium: {
       cupId: D.PREMIUM_CUPS[0].id,
-      useCustomBase: false,
-      customCream: D.CREAMS.find((c) => c !== "Açaí"),
+      cremes: ["Açaí"],
       extras: [],
       qty: 1
     },
@@ -151,7 +150,7 @@
       }
     } else {
       trigger.className = "account-pill-btn guest";
-      trigger.textContent = "Entrar / Cadastrar";
+      trigger.innerHTML = `<span class="guest-full">Entrar / Cadastrar</span><span class="guest-short">Entrar</span>`;
       dropdown.classList.remove("open");
       dropdown.innerHTML = "";
       if (mobileAccountLabel) mobileAccountLabel.textContent = "Conta";
@@ -340,7 +339,6 @@
   // ---- Product Card Helper ----
   function renderProductCard(product) {
     const wished = S.isFavorite(product.id);
-    const isDirect = product.actionType === "premium" || product.actionType === "garrafa";
     return `
       <article class="product-card">
         <div class="product-thumb" style="background:${S.escapeHtml(product.tileBg)}">
@@ -359,9 +357,12 @@
           </div>
           <p class="product-short-desc">${S.escapeHtml(product.shortDesc)}</p>
           <div class="product-foot-row">
-            <span class="product-price">${S.money(product.price)}</span>
-            <button type="button" class="circle-cart-btn" data-quick-add="${S.escapeHtml(product.id)}" title="${isDirect ? "Adicionar ao carrinho" : "Personalizar"}" aria-label="${isDirect ? "Adicionar ao carrinho" : "Personalizar"}">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+            <div class="product-price-line">
+              <span class="product-price">${S.money(product.price)}</span>
+            </div>
+            <button type="button" class="select-product-btn" data-select-route="${S.escapeHtml(product.route)}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+              <span>Selecionar este produto</span>
             </button>
           </div>
         </div>
@@ -380,39 +381,9 @@
       });
     });
 
-    scope.querySelectorAll("[data-quick-add]").forEach((btn) => {
+    scope.querySelectorAll("[data-select-route]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const item = D.CATALOG.find((p) => p.id === btn.dataset.quickAdd);
-        if (!item) return;
-        if (item.actionType === "premium") {
-          S.addToCart({
-            productId: item.id,
-            name: `Copo Trufado ${item.name}`,
-            size: "400 ml",
-            image: item.image,
-            tileBg: item.tileBg,
-            unitPrice: item.price,
-            qty: 1,
-            details: ["Base padrão: Açaí"]
-          });
-          showToast(`Copo Trufado ${item.name} adicionado!`);
-          openCartDrawer();
-        } else if (item.actionType === "garrafa") {
-          S.addToCart({
-            productId: item.id,
-            name: "Açaí na Garrafa 400 ml",
-            size: "400 ml",
-            image: item.image,
-            tileBg: item.tileBg,
-            unitPrice: item.price,
-            qty: 1,
-            details: ["Açaí + Leite em Pó + Leite Condensado"]
-          });
-          showToast("Açaí na Garrafa 400 ml adicionado!");
-          openCartDrawer();
-        } else {
-          navigate(item.route);
-        }
+        navigate(btn.dataset.selectRoute);
       });
     });
   }
@@ -425,7 +396,7 @@
     const orders = S.getOrders();
     const lastOrder = orders[0] || null;
     const premiumItems = D.CATALOG.filter((p) => p.category === "premium");
-    const bestSellers = ["trad-300", "gour-500", "acai-garrafa-400", "milk-shake-400"]
+    const bestSellers = ["trad-300", "gour-500", "garrafa-400", "milkshake-400"]
       .map((id) => D.CATALOG.find((p) => p.id === id))
       .filter(Boolean);
 
@@ -481,8 +452,8 @@
                 <a href="#montar" class="btn btn-pink btn-lg">Montar meu Açaí</a>
               </div>
               <div class="hero-trust-strip">
-                <div class="hero-stat"><strong>A partir de R$ 8,00</strong><span>200ml, 300ml e 500ml</span></div>
-                <div class="hero-stat"><strong>9 Sabores de Creme</strong><span>Acréscimos por R$ 2,00</span></div>
+                <div class="hero-stat"><strong>A partir de R$ 8,00</strong><span>Isopor 200ml, 300ml e 500ml</span></div>
+                <div class="hero-stat"><strong>10 Sabores de Creme</strong><span>Acréscimos por R$ 2,00</span></div>
                 <div class="hero-stat"><strong>Retirada ou Delivery</strong><span>Pedidos salvos na conta</span></div>
               </div>
             </div>
@@ -533,13 +504,13 @@
           <div class="container">
             <div class="section-heading">
               <h2>Linha Premium <span>Copo Trufado</span></h2>
-              <p>5 sabores exclusivos de 400 ml generosamente trufados. Base padrão Açaí (outros cremes sob encomenda com 1 dia de antecedência).</p>
+              <p>5 sabores exclusivos de 400 ml generosamente trufados. Escolha até 2 sabores de creme à sua vontade por copo — pronta entrega!</p>
             </div>
             <div class="products-grid-5" id="homePremiumGrid">
               ${premiumItems.map(renderProductCard).join("")}
             </div>
             <div style="text-align:center;margin-top:30px;">
-              <a href="#premium" class="btn btn-purple">Personalizar Base &amp; Extras da Linha Premium →</a>
+              <a href="#premium" class="btn btn-purple">Escolher Sabores &amp; Cremes da Linha Premium →</a>
             </div>
           </div>
         </section>
@@ -564,7 +535,7 @@
           <div class="container">
             <div class="section-heading">
               <h2>Mais <span>Pedidos</span> da Casa</h2>
-              <p>Combos Tradicional, Gourmet, Açaí na Garrafa 400 ml e Milk Shake 400 ml.</p>
+              <p>Combos no isopor térmico, Açaí na Garrafa (400 ml e 500 ml) e Milk Shake na Garrafa feitos na hora.</p>
             </div>
             <div class="products-grid-4" id="homeBestGrid">
               ${bestSellers.map(renderProductCard).join("")}
@@ -603,7 +574,7 @@
       { id: "premium", label: "Linha Premium (5)" },
       { id: "tradicional", label: "Açaí Tradicional (3)" },
       { id: "gourmet", label: "Açaí Gourmet (3)" },
-      { id: "especiais", label: "Garrafa & Milk Shake (2)" }
+      { id: "especiais", label: "Garrafas & Milk Shake (4)" }
     ];
 
     mainEl.innerHTML = `
@@ -690,31 +661,26 @@
   // VIEW 3: MONTAR AÇAÍ (#montar)
   // =========================================================================
   const BUILDER_META = {
-    trad: { title: "Açaí Tradicional", desc: "Escolha o tamanho, cremes, acompanhamentos tradicionais e cobertura inclusa.", image: "assets/images/hero-acai.jpg", tileBg: "#F7F2F7" },
-    gour: { title: "Açaí Gourmet", desc: "Inclui acompanhamentos tradicionais e gourmet, 1 recheio nobre, 1 cobertura e 1 fruta fresca.", image: "assets/images/acai-gourmet.jpg", tileBg: "#FFFAF4" },
-    garrafa: { title: "Açaí na Garrafa 400 ml", desc: "Açaí + leite em pó + leite condensado na garrafa de 400 ml por R$ 13,00.", image: "assets/images/acai-garrafa.jpg", tileBg: "#F7F2F7", size: "400 ml", price: 13.0 },
-    milkshake: { title: "Milk Shake 400 ml", desc: "Escolha qualquer um dos nossos 9 sabores de creme e sua cobertura preferida por R$ 13,00.", image: "assets/images/milkshake.jpg", tileBg: "#FFEEEE", size: "400 ml", price: 13.0 }
+    trad: { title: "Açaí Tradicional", desc: "Servido no pote térmico de isopor (200 ml, 300 ml ou 500 ml). Escolha seus cremes, acompanhamentos tradicionais e cobertura inclusa.", image: "assets/images/isopor-trad-300.jpg", tileBg: "#F7F2F7" },
+    gour: { title: "Açaí Gourmet", desc: "Servido no pote térmico de isopor com acompanhamentos tradicionais e gourmet, 1 recheio nobre (Pistache ou Chocolate de avelã), 1 cobertura e 1 fruta fresca.", image: "assets/images/acai-gourmet.jpg", tileBg: "#FFFAF4" },
+    garrafa: { title: "Açaí na Garrafa", desc: "Garrafas de 400 ml (R$ 13,00) ou 500 ml (R$ 16,00) com até 2 sabores de creme à escolha + leite em pó + leite condensado!", image: "assets/images/acai-garrafa.jpg", tileBg: "#F7F2F7" },
+    milkshake: { title: "Milk Shake na Garrafa", desc: "Servido na garrafa de 400 ml (R$ 13,00) ou 500 ml (R$ 16,00)! Escolha até 2 sabores de creme e sua cobertura preferida.", image: "assets/images/milkshake.jpg", tileBg: "#FFEEEE" }
   };
 
   function getBuilderSize() {
-    if (ui.builder.line === "trad" || ui.builder.line === "gour") {
-      return D.BUILDER_SIZES[ui.builder.line].find((s) => s.sizeKey === ui.builder.sizeKey) || D.BUILDER_SIZES[ui.builder.line][0];
-    }
-    return null;
+    const list = D.BUILDER_SIZES[ui.builder.line] || D.BUILDER_SIZES.trad;
+    return list.find((s) => s.sizeKey === ui.builder.sizeKey) || list[0];
   }
 
   function getBuilderLimits() {
-    const s = getBuilderSize();
-    if (s) return s.limits;
-    if (ui.builder.line === "milkshake") return { cremes: 1, acomp: 0, recheio: 0, frutas: 0, cobertura: 1 };
-    return { cremes: 0, acomp: 0, recheio: 0, frutas: 0, cobertura: 0 };
+    return getBuilderSize().limits;
   }
 
   function calcBuilderPricing() {
     const b = ui.builder;
     const lim = getBuilderLimits();
     const s = getBuilderSize();
-    const base = s ? s.price : 13.0;
+    const base = s.price;
     let extra = 0;
 
     if (b.line === "trad") {
@@ -729,8 +695,10 @@
       extra += Math.max(0, b.frutas.length - lim.frutas);
       extra += Math.max(0, b.cobertura.length - lim.cobertura);
     } else if (b.line === "milkshake") {
-      extra += Math.max(0, b.cremes.length - 1) + Math.max(0, b.cobertura.length - 1);
+      extra += Math.max(0, b.cremes.length - lim.cremes) + Math.max(0, b.cobertura.length - lim.cobertura);
     } else {
+      // Açaí na Garrafa (400/500 ml): até 2 cremes inclusos + leite em pó + leite condensado
+      extra += Math.max(0, b.cremes.length - lim.cremes);
       extra += b.acompTrad.length + b.acompGour.length + b.recheio.length + b.frutas.length + b.cobertura.length;
     }
 
@@ -740,14 +708,20 @@
   function renderBuilderView(p1, p2) {
     if (p1 && ["trad", "gour", "garrafa", "milkshake"].includes(p1) && ui.builder.line !== p1) {
       ui.builder.line = p1;
+      ui.builder.sizeKey = p1 === "garrafa" || p1 === "milkshake" ? "400" : "200";
       ui.builder.acompTrad = [];
       ui.builder.acompGour = [];
       ui.builder.recheio = [];
       ui.builder.frutas = [];
       ui.builder.cobertura = [];
-      ui.builder.cremes = p1 === "garrafa" ? [] : ["Açaí"];
+      ui.builder.cremes = ["Açaí"];
     }
-    if (p2 && ["200", "300", "500"].includes(p2)) ui.builder.sizeKey = p2;
+    const validSizesForLine = (D.BUILDER_SIZES[ui.builder.line] || []).map((s) => s.sizeKey);
+    if (p2 && validSizesForLine.includes(p2)) {
+      ui.builder.sizeKey = p2;
+    } else if (!validSizesForLine.includes(ui.builder.sizeKey)) {
+      ui.builder.sizeKey = validSizesForLine[0];
+    }
 
     const b = ui.builder;
     const meta = BUILDER_META[b.line];
@@ -760,8 +734,8 @@
 
     function buildDetails() {
       const lines = [];
-      if (isGarrafa) lines.push("Receita base: Açaí + Leite em Pó + Leite Condensado");
-      else if (b.cremes.length) lines.push(`Cremes: ${b.cremes.join(", ")}`);
+      if (b.cremes.length) lines.push(`Cremes: ${b.cremes.join(", ")}`);
+      if (isGarrafa) lines.push("Base inclusa: Leite em Pó + Leite Condensado");
       const allAcomp = [...b.acompTrad, ...b.acompGour];
       if (allAcomp.length) lines.push(`Acompanhamentos: ${allAcomp.join(", ")}`);
       if (b.recheio.length) lines.push(`Recheio: ${b.recheio.join(", ")}`);
@@ -787,13 +761,14 @@
         .join("");
 
     const detailsList = buildDetails();
+    const sizesForLine = D.BUILDER_SIZES[b.line];
 
     mainEl.innerHTML = `
       <div class="app-view">
         <section class="sub-banner">
           <div class="container">
-            <h1>Montar seu Açaí</h1>
-            <nav class="breadcrumb-pill"><a href="#inicio">Início</a><span class="sep">/</span><span>Montar Açaí</span></nav>
+            <h1>Montar seu Pedido</h1>
+            <nav class="breadcrumb-pill"><a href="#inicio">Início</a><span class="sep">/</span><span>Montar Açaí &amp; Garrafas</span></nav>
           </div>
         </section>
         <section class="section-tight section-white">
@@ -812,12 +787,12 @@
                       .map((key) => `<button type="button" class="thumb-tab ${b.line === key ? "active" : ""}" data-bline="${key}"><img src="${BUILDER_META[key].image}" alt="${BUILDER_META[key].title}"></button>`)
                       .join("")}
                   </div>
-                  <div class="gallery-main-box" style="background:${meta.tileBg}">
-                    <img src="${meta.image}" alt="${meta.title}">
+                  <div class="gallery-main-box" style="background:${sizeObj.tileBg}">
+                    <img src="${sizeObj.image}" alt="${meta.title} ${sizeObj.size}">
                   </div>
                 </div>
                 <div class="live-cup-summary">
-                  <h4><span>Resumo do Copo</span><span class="summary-pill">${sizeObj ? sizeObj.size : meta.size}</span></h4>
+                  <h4><span>Resumo da Montagem</span><span class="summary-pill">${sizeObj.size}</span></h4>
                   <div style="display:flex;flex-wrap:wrap;gap:6px;">
                     <span class="summary-pill">${meta.title}</span>
                     ${pricing.extraCount > 0 ? `<span class="summary-pill extra">+${pricing.extraCount} extra(s) (${S.money(pricing.extraTotal)})</span>` : `<span class="summary-pill">Sem extras pagos</span>`}
@@ -833,47 +808,53 @@
               </div>
 
               <div>
-                <h2 style="font-size:1.9rem;font-weight:800;margin-bottom:6px;">${sizeObj ? `${meta.title} — ${sizeObj.size}` : meta.title}</h2>
+                <h2 style="font-size:1.9rem;font-weight:800;margin-bottom:6px;">${meta.title} — ${sizeObj.size}</h2>
                 <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px;">
                   <strong style="font-size:1.75rem;color:var(--purple);">${S.money(pricing.unitPrice)}</strong>
                   <span style="font-size:0.84rem;color:var(--pink);font-weight:700;">• Acréscimo de qualquer ingrediente: R$ 2,00</span>
                 </div>
                 <p style="color:var(--text-body);font-size:0.93rem;margin-bottom:18px;">${meta.desc}</p>
 
-                ${
-                  isCup
-                    ? `
-                  <div class="config-block">
-                    <div class="config-block-head"><h3>Escolha o Tamanho</h3><span class="limit-badge">Combos &amp; Tamanhos</span></div>
-                    <div class="size-options-grid">
-                      ${D.BUILDER_SIZES[b.line]
-                        .map(
-                          (s) => `
-                        <button type="button" class="size-option-btn ${s.sizeKey === b.sizeKey ? "selected" : ""}" data-bsize="${s.sizeKey}">
-                          <span class="size-ml">${s.size}</span>
-                          <span class="size-price">${S.money(s.price)}</span>
-                          <span class="size-rules">${s.summary}</span>
-                        </button>
-                      `
-                        )
-                        .join("")}
-                    </div>
-                  </div>`
-                    : ""
-                }
+                <div class="config-block">
+                  <div class="config-block-head">
+                    <h3>Escolha o Tamanho ${isCup ? "(Embalagem de Isopor)" : "(Garrafa)"}</h3>
+                    <span class="limit-badge">${isCup ? "200 ml • 300 ml • 500 ml" : "400 ml • 500 ml"}</span>
+                  </div>
+                  <div class="size-options-grid" style="${sizesForLine.length === 2 ? "grid-template-columns:repeat(2,minmax(0,1fr));" : ""}">
+                    ${sizesForLine
+                      .map(
+                        (s) => `
+                      <button type="button" class="size-option-btn ${s.sizeKey === b.sizeKey ? "selected" : ""}" data-bsize="${s.sizeKey}">
+                        <span class="size-ml">${s.size}</span>
+                        <span class="size-price">${S.money(s.price)}</span>
+                        <span class="size-rules">${s.summary}</span>
+                      </button>
+                    `
+                      )
+                      .join("")}
+                  </div>
+                  ${
+                    isCup
+                      ? `<div style="margin-top:14px;border-radius:16px;overflow:hidden;border:1px solid var(--border);background:var(--bg-soft);">
+                          <img src="assets/images/embalagens-tamanhos.jpg" alt="Comparativo de tamanhos das embalagens térmicas de isopor: 200 ml, 300 ml e 500 ml" style="width:100%;max-height:170px;object-fit:cover;">
+                        </div>`
+                      : ""
+                  }
+                </div>
 
                 ${
                   isGarrafa
-                    ? `<div class="obs-banner"><span class="obs-icon">✓</span><div><strong>Receita Oficial 400 ml:</strong> Açaí + Leite em Pó + Leite Condensado por R$ 13,00. Opcionalmente acrescente extras (+ R$ 2,00 cada) abaixo.</div></div>`
-                    : `
-                  <div class="config-block">
-                    <div class="config-block-head">
-                      <h3>1. Escolha o seu Creme</h3>
-                      <span class="limit-badge ${b.cremes.length > limits.cremes ? "over" : ""}">${b.cremes.length} / ${limits.cremes} incluso(s)</span>
-                    </div>
-                    <div class="chips-wrap">${chipHtml(D.CREAMS, "cremes", (idx) => idx >= limits.cremes, false)}</div>
-                  </div>`
+                    ? `<div class="obs-banner" style="margin-bottom:14px;"><span class="obs-icon">✓</span><div><strong>Açaí na Garrafa (${sizeObj.size}):</strong> Escolha até <strong>2 sabores de creme</strong> inclusos! Leite em Pó e Leite Condensado já vão na receita.</div></div>`
+                    : ""
                 }
+
+                <div class="config-block">
+                  <div class="config-block-head">
+                    <h3>1. Escolha o seu Creme</h3>
+                    <span class="limit-badge ${b.cremes.length > limits.cremes ? "over" : ""}">${b.cremes.length} / ${limits.cremes} incluso(s)</span>
+                  </div>
+                  <div class="chips-wrap">${chipHtml(D.CREAMS, "cremes", (idx) => idx >= limits.cremes, false)}</div>
+                </div>
 
                 ${
                   !isShake
@@ -938,13 +919,14 @@
       btn.addEventListener("click", () => {
         const nextLine = btn.dataset.bline;
         ui.builder.line = nextLine;
+        ui.builder.sizeKey = nextLine === "garrafa" || nextLine === "milkshake" ? "400" : "200";
         ui.builder.qty = 1;
         ui.builder.acompTrad = [];
         ui.builder.acompGour = [];
         ui.builder.recheio = [];
         ui.builder.frutas = [];
         ui.builder.cobertura = [];
-        ui.builder.cremes = nextLine === "garrafa" ? [] : ["Açaí"];
+        ui.builder.cremes = ["Açaí"];
         renderBuilderView();
       });
     });
@@ -1000,27 +982,27 @@
       renderBuilderView();
     });
     document.getElementById("bAddCartBtn").addEventListener("click", () => {
-      if (!isGarrafa && b.cremes.length === 0) {
+      if (b.cremes.length === 0) {
         showToast("Escolha pelo menos 1 sabor de creme!");
         return;
       }
       S.addToCart({
-        productId: sizeObj ? sizeObj.id : b.line,
-        name: sizeObj ? `${meta.title} ${sizeObj.size}` : meta.title,
-        size: sizeObj ? sizeObj.size : meta.size,
-        image: meta.image,
-        tileBg: meta.tileBg,
+        productId: sizeObj.id,
+        name: `${meta.title} ${sizeObj.size}`,
+        size: sizeObj.size,
+        image: sizeObj.image,
+        tileBg: sizeObj.tileBg,
         unitPrice: pricing.unitPrice,
         qty: b.qty,
         details: buildDetails()
       });
-      showToast(`${sizeObj ? `${meta.title} ${sizeObj.size}` : meta.title} adicionado ao carrinho!`);
+      showToast(`${meta.title} ${sizeObj.size} adicionado ao carrinho!`);
       openCartDrawer();
     });
   }
 
   // =========================================================================
-  // VIEW 4: LINHA PREMIUM (#premium)
+  // VIEW 4: LINHA PREMIUM (#premium — Até 2 cremes à escolha, sem 1 dia de antecedência)
   // =========================================================================
   function renderPremiumView(slug) {
     if (slug) {
@@ -1030,9 +1012,9 @@
 
     const p = ui.premium;
     const cup = D.PREMIUM_CUPS.find((c) => c.id === p.cupId) || D.PREMIUM_CUPS[0];
-    const altCreams = D.CREAMS.filter((c) => c !== "Açaí");
-    const extrasPool = ["Leite em Pó", "Granola", "Paçoca", "Bis", "Ovomaltine", "Gotas de Chocolate", "Banana", "Uva", "Leite Condensado"];
-    const unitPrice = cup.price + p.extras.length * D.STORE.extraPrice;
+    const extrasPool = ["Leite em Pó", "Granola", "Paçoca", "Amendoim", "Bis", "Ovomaltine", "Gotas de Chocolate", "Banana", "Uva", "Leite Condensado"];
+    const extraCreamsCount = Math.max(0, p.cremes.length - 2);
+    const unitPrice = cup.price + (extraCreamsCount + p.extras.length) * D.STORE.extraPrice;
 
     mainEl.innerHTML = `
       <div class="app-view">
@@ -1045,8 +1027,8 @@
         <section class="section-tight section-white">
           <div class="container">
             <div class="obs-banner">
-              <span class="obs-icon">!</span>
-              <div><strong>OBS Linha Premium (400 ml):</strong> Base padrão: <strong>Açaí</strong>. Outros sabores de creme disponíveis <strong>sob encomenda (1 dia de antecedência)</strong>.</div>
+              <span class="obs-icon">✓</span>
+              <div><strong>Personalize seu Copo Trufado (400 ml):</strong> Os cremes podem ser trocados de acordo com a sua vontade — <strong>até 2 sabores de creme inclusos por copo</strong>, feitos fresquinhos na hora!</div>
             </div>
 
             <div class="single-product-grid">
@@ -1077,18 +1059,18 @@
                 </div>
 
                 <div class="config-block">
-                  <div class="config-block-head"><h3>2. Base de Creme</h3><span class="limit-badge ${p.useCustomBase ? "over" : ""}">${p.useCustomBase ? "Sob Encomenda (1 dia)" : "Pronta Entrega"}</span></div>
-                  <div class="base-choice-grid">
-                    <button type="button" class="base-choice-btn ${!p.useCustomBase ? "active" : ""}" id="pBaseDefault"><strong>Base Padrão: Açaí</strong><span>Pronto na hora</span></button>
-                    <button type="button" class="base-choice-btn ${p.useCustomBase ? "active" : ""}" id="pBaseCustom"><strong>Outro Sabor de Creme</strong><span>Encomenda (1 dia)</span></button>
+                  <div class="config-block-head">
+                    <h3>2. Escolha os Cremes do Copo (até 2 opções inclusas)</h3>
+                    <span class="limit-badge ${p.cremes.length > 2 ? "over" : ""}">${p.cremes.length} / 2 inclusos</span>
                   </div>
-                  ${
-                    p.useCustomBase
-                      ? `<div style="margin-top:12px;"><p class="sub-group-label">Escolha o creme da base:</p><div class="chips-wrap">${altCreams
-                          .map((cr) => `<button type="button" class="ing-chip ${p.customCream === cr ? "selected" : ""}" data-pcream="${S.escapeHtml(cr)}">${S.escapeHtml(cr)}</button>`)
-                          .join("")}</div></div>`
-                      : ""
-                  }
+                  <div class="chips-wrap">
+                    ${D.CREAMS.map((cr) => {
+                      const idx = p.cremes.indexOf(cr);
+                      const sel = idx !== -1;
+                      const isEx = sel && idx >= 2;
+                      return `<button type="button" class="ing-chip ${sel ? "selected" : ""} ${isEx ? "is-extra" : ""}" data-pcream="${S.escapeHtml(cr)}"><span>${S.escapeHtml(cr)}</span>${isEx ? `<span class="chip-tag">+ R$ 2</span>` : ""}</button>`;
+                    }).join("")}
+                  </div>
                 </div>
 
                 <div class="config-block">
@@ -1137,18 +1119,23 @@
         renderPremiumView();
       });
     });
-    document.getElementById("pBaseDefault").addEventListener("click", () => {
-      p.useCustomBase = false;
-      renderPremiumView();
-    });
-    document.getElementById("pBaseCustom").addEventListener("click", () => {
-      p.useCustomBase = true;
-      renderPremiumView();
-    });
     mainEl.querySelectorAll("[data-pcream]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        p.customCream = btn.dataset.pcream;
-        renderPremiumView();
+        const val = btn.dataset.pcream;
+        if (p.cremes.includes(val)) {
+          p.cremes = p.cremes.filter((x) => x !== val);
+          renderPremiumView();
+          return;
+        }
+        if (p.cremes.length >= 2) {
+          openExtraModal(`Você já escolheu os 2 cremes inclusos no Copo Trufado. Deseja adicionar "${val}" por + R$ 2,00?`, () => {
+            p.cremes.push(val);
+            renderPremiumView();
+          });
+        } else {
+          p.cremes.push(val);
+          renderPremiumView();
+        }
       });
     });
     mainEl.querySelectorAll("[data-pex]").forEach((btn) => {
@@ -1167,7 +1154,12 @@
       renderPremiumView();
     });
     document.getElementById("pAddBtn").addEventListener("click", () => {
-      const details = [p.useCustomBase ? `Base de creme: ${p.customCream} (Sob encomenda — 1 dia)` : "Base padrão: Açaí"];
+      if (p.cremes.length === 0) {
+        showToast("Escolha pelo menos 1 sabor de creme!");
+        return;
+      }
+      const details = [`Cremes: ${p.cremes.join(", ")}`];
+      if (extraCreamsCount > 0) details.push(`Creme extra (${extraCreamsCount}x R$ 2,00)`);
       if (p.extras.length) details.push(`Acréscimos (+ R$ 2,00 cada): ${p.extras.join(", ")}`);
       S.addToCart({
         productId: cup.id,
@@ -1178,7 +1170,7 @@
         unitPrice,
         qty: p.qty,
         details,
-        isAdvanceOrder: p.useCustomBase
+        isAdvanceOrder: false
       });
       showToast(`Copo Trufado ${cup.name} adicionado!`);
       openCartDrawer();

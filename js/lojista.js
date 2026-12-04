@@ -1,11 +1,16 @@
 /**
- * Brisa do Sol Açaí — Painel Simples do Lojista
- * Gerencia pedidos recebidos (status em tempo real, WhatsApp para cliente, impressão de comanda)
- * e lista de clientes cadastrados. Funciona em modo Servidor Local (db.json) e modo Estático (localStorage).
+ * Brisa do Sol Açaí — Painel Completo do Lojista
+ * - Gestão de Pedidos em tempo real (status, WhatsApp, comanda, CSV)
+ * - Relatórios de Vendas Diários, Semanais e Mensais (gráficos, ranking, pagamentos, lucro líquido, PDF/CSV)
+ * - Controle Completo de Despesas de Compra de todos os 42 insumos do cardápio + Ficha Técnica dos 15 itens
+ * - Cadastro de Clientes
  */
 (function () {
   const S = window.BRISA_STORAGE;
+  const FC = window.BRISA_FINANCE_CATALOG;
   const LOCAL_DB_KEY = "brisa_app_local_db_v1";
+  const LOCAL_FINANCE_KEY = "brisa_admin_finance_v1";
+  const CLOUD_FINANCE_FLAG = "brisa_admin_cloud_finance_v1";
   const LOCAL_PIN_KEY = "brisa_admin_local_pin_v1";
   const SESSION_PIN_KEY = "brisa_admin_session_pin_v1";
 
@@ -18,6 +23,7 @@
   let toastTimer = null;
   let pollTimer = null;
   let pendingDeleteId = null;
+  let pendingDeleteExpenseId = null;
 
   const STATUS_LIST = [
     { id: "enviado", label: "Novo / Recebido", short: "Recebido" },
@@ -27,16 +33,144 @@
     { id: "cancelado", label: "Cancelado", short: "Cancelar" }
   ];
 
+  const EXPENSE_PAYMENTS = ["Pix", "Dinheiro", "Cartão de Débito", "Cartão de Crédito", "Boleto / Prazo"];
+
+  // =========================================================================
+  // Helpers de Data Local (evita deslocamento UTC do fuso de Brasília)
+  // =========================================================================
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  function toLocalDateKey(input) {
+    if (!input) return todayLocalKey();
+    const str = String(input).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    const d = new Date(str);
+    if (isNaN(d.getTime())) return todayLocalKey();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+
+  function todayLocalKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+
+  function parseLocalDate(ymd) {
+    const parts = String(ymd || todayLocalKey()).split("-").map(Number);
+    return new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1, 12, 0, 0);
+  }
+
+  function addDays(ymd, delta) {
+    const d = parseLocalDate(ymd);
+    d.setDate(d.getDate() + delta);
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+
+  function shiftMonth(ym, delta) {
+    const parts = String(ym || todayLocalKey().slice(0, 7)).split("-").map(Number);
+    const d = new Date(parts[0], (parts[1] || 1) - 1 + delta, 1, 12, 0, 0);
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  }
+
+  function formatDateBR(ymd) {
+    if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd || "";
+    const [y, m, d] = ymd.split("-");
+    return `${d}/${m}/${y}`;
+  }
+
+  function formatShortDayMonth(ymd) {
+    if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd || "";
+    const [, m, d] = ymd.split("-");
+    return `${d}/${m}`;
+  }
+
+  function formatMonthBR(ym) {
+    const parts = String(ym || todayLocalKey().slice(0, 7)).split("-").map(Number);
+    const d = new Date(parts[0], (parts[1] || 1) - 1, 1, 12, 0, 0);
+    const str = d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  }
+
+  function formatMonthShortBR(ym) {
+    const parts = String(ym || todayLocalKey().slice(0, 7)).split("-").map(Number);
+    const d = new Date(parts[0], (parts[1] || 1) - 1, 1, 12, 0, 0);
+    const str = d.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(".", "");
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  }
+
+  function getWeekBounds(ymd) {
+    const d = parseLocalDate(ymd);
+    const dow = d.getDay(); // 0=Dom, 1=Seg...
+    const diffToMon = dow === 0 ? -6 : 1 - dow;
+    const startKey = addDays(ymd, diffToMon);
+    const endKey = addDays(startKey, 6);
+    const dayNames = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+    const days = dayNames.map((shortLabel, idx) => {
+      const key = addDays(startKey, idx);
+      return { key, shortLabel, dateLabel: formatShortDayMonth(key) };
+    });
+    return {
+      startKey,
+      endKey,
+      label: `${formatShortDayMonth(startKey)} a ${formatShortDayMonth(endKey)}`,
+      fullLabel: `Semana de ${formatDateBR(startKey)} a ${formatDateBR(endKey)}`,
+      days
+    };
+  }
+
+  function getMonthBounds(ym) {
+    const [y, m] = String(ym || todayLocalKey().slice(0, 7)).split("-").map(Number);
+    const lastDay = new Date(y, m, 0).getDate();
+    const startKey = `${y}-${pad2(m)}-01`;
+    const endKey = `${y}-${pad2(m)}-${pad2(lastDay)}`;
+    const weeks = [];
+    let cur = 1;
+    let wIdx = 1;
+    while (cur <= lastDay) {
+      const end = Math.min(cur + 6, lastDay);
+      weeks.push({
+        label: `Sem ${wIdx}`,
+        rangeLabel: `${pad2(cur)}/${pad2(m)}–${pad2(end)}/${pad2(m)}`,
+        startKey: `${y}-${pad2(m)}-${pad2(cur)}`,
+        endKey: `${y}-${pad2(m)}-${pad2(end)}`
+      });
+      cur = end + 1;
+      wIdx++;
+    }
+    return { startKey, endKey, lastDay, label: formatMonthBR(ym), weeks };
+  }
+
+  const todayKeyInit = todayLocalKey();
+
   const state = {
     pin: sessionStorage.getItem(SESSION_PIN_KEY) || "",
     unlocked: false,
-    tab: "pedidos",
+    tab: "pedidos", // pedidos | relatorios | despesas | clientes
     statusFilter: "todos",
     search: "",
     customerSearch: "",
     autoRefresh: true,
     orders: [],
-    accounts: []
+    accounts: [],
+    // Financeiro & Despesas
+    expenses: [],
+    supplyCosts: {},
+    financeSource: "local", // supabase | local-server | device
+    // Relatórios
+    reportMode: "diario", // diario | semanal | mensal
+    reportDate: todayKeyInit,
+    reportWeekDate: todayKeyInit,
+    reportMonth: todayKeyInit.slice(0, 7),
+    // Aba Despesas
+    expenseSubTab: "lancamentos", // lancamentos | insumos | fichas
+    expensePeriodFilter: "mes", // dia | semana | mes | tudo
+    expenseCategoryFilter: "todas",
+    expenseSearch: "",
+    supplyCatFilter: "todas",
+    supplySearch: "",
+    editingExpenseId: null,
+    prefillSupplyId: ""
   };
 
   function showToast(msg) {
@@ -45,7 +179,7 @@
     el.innerHTML = `<span class="toast-dot">✓</span><span>${S.escapeHtml(msg)}</span>`;
     el.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
   }
 
   function updateSyncBadge() {
@@ -83,6 +217,196 @@
     localStorage.setItem(LOCAL_DB_KEY, JSON.stringify(db));
   }
 
+  // =========================================================================
+  // Persistência Financeira (Despesas + Tabela de Custos dos 42 Insumos)
+  // =========================================================================
+  function readLocalFinance() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LOCAL_FINANCE_KEY) || "{}");
+      return {
+        expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+        supplyCosts: parsed.supplyCosts && typeof parsed.supplyCosts === "object" ? parsed.supplyCosts : {}
+      };
+    } catch {
+      return { expenses: [], supplyCosts: {} };
+    }
+  }
+
+  function writeLocalFinance(expenses, supplyCosts) {
+    localStorage.setItem(
+      LOCAL_FINANCE_KEY,
+      JSON.stringify({
+        expenses: Array.isArray(expenses) ? expenses : [],
+        supplyCosts: supplyCosts && typeof supplyCosts === "object" ? supplyCosts : {}
+      })
+    );
+  }
+
+  function isCloudFinanceEnabled() {
+    if (S.getBackendMode() !== "supabase") return false;
+    return Boolean(window.BRISA_CLOUD_CONFIG?.enableCloudFinance) || localStorage.getItem(CLOUD_FINANCE_FLAG) === "1";
+  }
+
+  function sortExpenses(list) {
+    return [...(list || [])].sort(
+      (a, b) =>
+        String(b.date || "").localeCompare(String(a.date || "")) ||
+        String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+    );
+  }
+
+  async function loadFinanceData(pin) {
+    const mode = S.getBackendMode();
+
+    // 1. Nuvem Supabase (quando ativada após rodar finance_upgrade.sql)
+    if (mode === "supabase" && isCloudFinanceEnabled()) {
+      try {
+        const res = await S.callCloudRpc("brisa_admin_get_finance", { p_pin: pin });
+        if (res && res.authorized) {
+          state.expenses = sortExpenses(res.expenses || []);
+          state.supplyCosts = res.supplyCosts || {};
+          state.financeSource = "supabase";
+          writeLocalFinance(state.expenses, state.supplyCosts);
+          return;
+        }
+      } catch {
+        // Fallback silencioso para local se a nuvem ainda não tiver as RPCs
+      }
+    }
+
+    // 2. Servidor local Node (data/db.json) quando disponível
+    if (window.__BRISA_API__) {
+      try {
+        const res = await fetch(`/api/admin/finance?pin=${encodeURIComponent(pin)}`);
+        if (res.ok) {
+          const data = await res.json();
+          state.expenses = sortExpenses(data.expenses || []);
+          state.supplyCosts = data.supplyCosts || {};
+          state.financeSource = "local-server";
+          writeLocalFinance(state.expenses, state.supplyCosts);
+          return;
+        }
+      } catch {}
+    }
+
+    // 3. Fallback localStorage
+    const local = readLocalFinance();
+    state.expenses = sortExpenses(local.expenses);
+    state.supplyCosts = local.supplyCosts;
+    state.financeSource = "device";
+  }
+
+  async function persistExpense(expenseObj) {
+    const now = new Date().toISOString();
+    const record = {
+      id: expenseObj.id || `EXP-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date: toLocalDateKey(expenseObj.date),
+      category: String(expenseObj.category || "operacional"),
+      supplyId: String(expenseObj.supplyId || ""),
+      itemName: String(expenseObj.itemName || "").trim(),
+      qty: Math.max(0.01, Number(expenseObj.qty || 1)),
+      unit: String(expenseObj.unit || "un").trim(),
+      unitPrice: Number(Number(expenseObj.unitPrice || 0).toFixed(2)),
+      totalCost: Number(Number(expenseObj.totalCost || 0).toFixed(2)),
+      supplier: String(expenseObj.supplier || "").trim(),
+      payment: String(expenseObj.payment || "Pix").trim(),
+      notes: String(expenseObj.notes || "").trim(),
+      createdAt: expenseObj.createdAt || now,
+      updatedAt: now
+    };
+
+    const idx = state.expenses.findIndex((e) => e.id === record.id);
+    if (idx !== -1) state.expenses[idx] = record;
+    else state.expenses.unshift(record);
+    state.expenses = sortExpenses(state.expenses);
+    writeLocalFinance(state.expenses, state.supplyCosts);
+
+    if (isCloudFinanceEnabled()) {
+      try {
+        await S.callCloudRpc("brisa_admin_save_expense", { p_pin: state.pin, p_expense: record });
+        state.financeSource = "supabase";
+      } catch {}
+    }
+    if (window.__BRISA_API__) {
+      try {
+        await fetch("/api/admin/expenses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin: state.pin, expense: record })
+        });
+      } catch {}
+    }
+    return record;
+  }
+
+  async function removeExpense(expId) {
+    state.expenses = state.expenses.filter((e) => e.id !== expId);
+    writeLocalFinance(state.expenses, state.supplyCosts);
+
+    if (isCloudFinanceEnabled()) {
+      try {
+        await S.callCloudRpc("brisa_admin_delete_expense", { p_pin: state.pin, p_expense_id: expId });
+      } catch {}
+    }
+    if (window.__BRISA_API__) {
+      try {
+        await fetch(`/api/admin/expenses/${encodeURIComponent(expId)}?pin=${encodeURIComponent(state.pin)}`, {
+          method: "DELETE"
+        });
+      } catch {}
+    }
+  }
+
+  async function persistSupplyCosts(nextCosts) {
+    state.supplyCosts = { ...(nextCosts || {}) };
+    writeLocalFinance(state.expenses, state.supplyCosts);
+
+    if (isCloudFinanceEnabled()) {
+      try {
+        await S.callCloudRpc("brisa_admin_save_supply_costs", { p_pin: state.pin, p_costs: state.supplyCosts });
+      } catch {}
+    }
+    if (window.__BRISA_API__) {
+      try {
+        await fetch("/api/admin/supply-costs", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin: state.pin, supplyCosts: state.supplyCosts })
+        });
+      } catch {}
+    }
+  }
+
+  async function activateCloudFinanceSync() {
+    try {
+      const check = await S.callCloudRpc("brisa_admin_get_finance", { p_pin: state.pin });
+      if (!check || !check.authorized) {
+        showToast(check?.error || "PIN não autorizado na nuvem.");
+        return;
+      }
+      localStorage.setItem(CLOUD_FINANCE_FLAG, "1");
+      // Mescla despesas locais com a nuvem para não perder nada já registrado
+      const cloudIds = new Set((check.expenses || []).map((e) => e.id));
+      for (const localExp of state.expenses) {
+        if (!cloudIds.has(localExp.id)) {
+          await S.callCloudRpc("brisa_admin_save_expense", { p_pin: state.pin, p_expense: localExp });
+        }
+      }
+      const mergedCosts = { ...(check.supplyCosts || {}), ...(state.supplyCosts || {}) };
+      if (Object.keys(mergedCosts).length) {
+        await S.callCloudRpc("brisa_admin_save_supply_costs", { p_pin: state.pin, p_costs: mergedCosts });
+      }
+      await loadFinanceData(state.pin);
+      showToast("Despesas e custos sincronizados na nuvem Supabase!");
+      renderDashboard();
+    } catch {
+      showToast("Execute o arquivo supabase/finance_upgrade.sql no SQL Editor do Supabase primeiro.");
+    }
+  }
+
+  // =========================================================================
+  // Carregamento Principal do Painel
+  // =========================================================================
   async function fetchAdminData(pinToTry, silent) {
     const pin = String(pinToTry !== undefined ? pinToTry : state.pin).trim();
     const mode = S.getBackendMode();
@@ -119,6 +443,8 @@
       state.accounts = Object.values(db.accounts);
       sessionStorage.setItem(SESSION_PIN_KEY, pin);
     }
+
+    await loadFinanceData(pin);
 
     refreshBtn.classList.remove("hidden");
     pinBtn.classList.remove("hidden");
@@ -278,6 +604,19 @@
     win.document.close();
   }
 
+  function downloadCsvFile(filename, header, rows) {
+    const csv = [header, ...rows]
+      .map((r) => r.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(";"))
+      .join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   function exportCsv() {
     if (!state.orders.length) {
       showToast("Não há pedidos para exportar.");
@@ -296,27 +635,437 @@
       Number(o.subtotal || 0).toFixed(2).replace(".", ","),
       (o.items || []).map((i) => `${i.qty}x ${i.name}`).join(" | ")
     ]);
-
-    const csv = [header, ...rows]
-      .map((r) => r.map((cell) => `"${String(cell || "").replace(/"/g, '""')}"`).join(";"))
-      .join("\n");
-
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `pedidos-brisa-do-sol-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast("Relatório CSV exportado!");
+    downloadCsvFile(`pedidos-brisa-do-sol-${todayLocalKey()}.csv`, header, rows);
+    showToast("CSV de pedidos exportado!");
   }
 
   function startAutoRefresh() {
     clearInterval(pollTimer);
     if (!state.autoRefresh || !state.unlocked) return;
     pollTimer = setInterval(() => {
-      if (state.unlocked) fetchAdminData(state.pin, true).catch(() => {});
+      if (!state.unlocked) return;
+      // Não interrompe digitação em formulários de Despesas/Insumos ou busca ativa
+      const activeTag = document.activeElement?.tagName;
+      if (state.tab !== "pedidos" || ["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) return;
+      fetchAdminData(state.pin, true).catch(() => {});
     }, 15000);
+  }
+
+  // =========================================================================
+  // Motor de Relatórios (Diário, Semanal e Mensal)
+  // =========================================================================
+  function getMenuCostMap() {
+    const list = FC.computeMenuCosts(state.supplyCosts);
+    const map = {};
+    list.forEach((item) => {
+      map[item.productId] = item;
+    });
+    return { list, map };
+  }
+
+  function computeRangeStats(startKey, endKey, menuCostMap) {
+    const allOrders = state.orders.filter((o) => {
+      const k = toLocalDateKey(o.createdAt);
+      return k >= startKey && k <= endKey;
+    });
+    const validOrders = allOrders.filter((o) => o.status !== "cancelado");
+    const cancelledOrders = allOrders.filter((o) => o.status === "cancelado");
+    const expenses = state.expenses.filter((e) => {
+      const k = toLocalDateKey(e.date);
+      return k >= startKey && k <= endKey;
+    });
+
+    const revenue = validOrders.reduce((acc, o) => acc + Number(o.subtotal || 0), 0);
+    const expensesTotal = expenses.reduce((acc, e) => acc + Number(e.totalCost || 0), 0);
+    const ticketAvg = validOrders.length ? revenue / validOrders.length : 0;
+
+    let estimatedCmv = 0;
+    let totalUnits = 0;
+    const productMap = {};
+    const paymentMap = {};
+    const modeMap = { delivery: { count: 0, total: 0 }, retirada: { count: 0, total: 0 } };
+    const shiftMap = {
+      manha: { label: "Manhã (06h–12h)", count: 0, total: 0 },
+      tarde: { label: "Tarde (12h–18h)", count: 0, total: 0 },
+      noite: { label: "Noite (18h–00h)", count: 0, total: 0 },
+      madrugada: { label: "Madrugada (00h–06h)", count: 0, total: 0 }
+    };
+
+    validOrders.forEach((o) => {
+      const sub = Number(o.subtotal || 0);
+      const pay = String(o.payment || "Outros").trim();
+      if (!paymentMap[pay]) paymentMap[pay] = { label: pay, count: 0, total: 0 };
+      paymentMap[pay].count += 1;
+      paymentMap[pay].total += sub;
+
+      const mKey = o.mode === "retirada" ? "retirada" : "delivery";
+      modeMap[mKey].count += 1;
+      modeMap[mKey].total += sub;
+
+      const hr = new Date(o.createdAt).getHours();
+      if (hr >= 6 && hr < 12) {
+        shiftMap.manha.count++;
+        shiftMap.manha.total += sub;
+      } else if (hr >= 12 && hr < 18) {
+        shiftMap.tarde.count++;
+        shiftMap.tarde.total += sub;
+      } else if (hr >= 18) {
+        shiftMap.noite.count++;
+        shiftMap.noite.total += sub;
+      } else {
+        shiftMap.madrugada.count++;
+        shiftMap.madrugada.total += sub;
+      }
+
+      (o.items || []).forEach((it) => {
+        const qty = Math.max(1, Number(it.qty || 1));
+        const lineRev = Number(it.unitPrice || 0) * qty;
+        const lineCmv = FC.estimateOrderItemCmv(it, menuCostMap);
+        estimatedCmv += lineCmv;
+        totalUnits += qty;
+
+        const key = it.name || it.productId || "Item do Cardápio";
+        if (!productMap[key]) {
+          productMap[key] = { name: key, qty: 0, revenue: 0, cmv: 0 };
+        }
+        productMap[key].qty += qty;
+        productMap[key].revenue += lineRev;
+        productMap[key].cmv += lineCmv;
+      });
+    });
+
+    const products = Object.values(productMap)
+      .map((p) => ({ ...p, profit: p.revenue - p.cmv }))
+      .sort((a, b) => b.revenue - a.revenue || b.qty - a.qty);
+
+    const payments = Object.values(paymentMap).sort((a, b) => b.total - a.total);
+    const expenseByCat = {};
+    expenses.forEach((e) => {
+      const c = e.category || "operacional";
+      expenseByCat[c] = (expenseByCat[c] || 0) + Number(e.totalCost || 0);
+    });
+
+    return {
+      startKey,
+      endKey,
+      allOrders,
+      validOrders,
+      cancelledOrders,
+      expenses,
+      revenue,
+      expensesTotal,
+      netCash: revenue - expensesTotal,
+      estimatedCmv,
+      grossProfitEst: revenue - estimatedCmv,
+      ticketAvg,
+      totalUnits,
+      products,
+      payments,
+      modeMap,
+      shiftMap,
+      expenseByCat
+    };
+  }
+
+  function buildCurrentReportModel() {
+    const { map: menuCostMap } = getMenuCostMap();
+    let title = "";
+    let periodSubtitle = "";
+    let startKey = "";
+    let endKey = "";
+    let prevStartKey = "";
+    let prevEndKey = "";
+    let prevLabel = "";
+    let series = [];
+    let historyTableTitle = "";
+    let historyRows = [];
+
+    if (state.reportMode === "diario") {
+      startKey = state.reportDate;
+      endKey = state.reportDate;
+      prevStartKey = addDays(state.reportDate, -1);
+      prevEndKey = prevStartKey;
+      prevLabel = `dia anterior (${formatShortDayMonth(prevStartKey)})`;
+      title = "Relatório Diário de Vendas";
+      periodSubtitle = formatDateBR(state.reportDate);
+
+      // Gráfico: últimos 7 dias encerrando na data escolhida
+      for (let i = -6; i <= 0; i++) {
+        const k = addDays(state.reportDate, i);
+        const st = computeRangeStats(k, k, menuCostMap);
+        series.push({
+          key: k,
+          label: formatShortDayMonth(k),
+          subLabel: parseLocalDate(k).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""),
+          revenue: st.revenue,
+          expenses: st.expensesTotal,
+          ordersCount: st.validOrders.length,
+          highlight: k === state.reportDate
+        });
+      }
+      historyTableTitle = "Comparativo dos Últimos 7 Dias";
+      historyRows = [...series].reverse().map((s) => ({
+        label: `${formatDateBR(s.key)} (${s.subLabel})`,
+        ordersCount: s.ordersCount,
+        ticketAvg: s.ordersCount ? s.revenue / s.ordersCount : 0,
+        revenue: s.revenue,
+        expenses: s.expenses,
+        net: s.revenue - s.expenses,
+        highlight: s.highlight
+      }));
+    } else if (state.reportMode === "semanal") {
+      const wb = getWeekBounds(state.reportWeekDate);
+      const prevWb = getWeekBounds(addDays(wb.startKey, -7));
+      startKey = wb.startKey;
+      endKey = wb.endKey;
+      prevStartKey = prevWb.startKey;
+      prevEndKey = prevWb.endKey;
+      prevLabel = `semana anterior (${prevWb.label})`;
+      title = "Relatório Semanal de Vendas";
+      periodSubtitle = wb.fullLabel;
+
+      series = wb.days.map((d) => {
+        const st = computeRangeStats(d.key, d.key, menuCostMap);
+        return {
+          key: d.key,
+          label: d.shortLabel,
+          subLabel: d.dateLabel,
+          revenue: st.revenue,
+          expenses: st.expensesTotal,
+          ordersCount: st.validOrders.length,
+          highlight: d.key === todayLocalKey()
+        };
+      });
+
+      historyTableTitle = "Evolução das Últimas 6 Semanas";
+      for (let w = 0; w < 6; w++) {
+        const ref = addDays(wb.startKey, -7 * w);
+        const curWb = getWeekBounds(ref);
+        const st = computeRangeStats(curWb.startKey, curWb.endKey, menuCostMap);
+        historyRows.push({
+          label: w === 0 ? `Semana Selecionada (${curWb.label})` : `Semana ${curWb.label}`,
+          ordersCount: st.validOrders.length,
+          ticketAvg: st.ticketAvg,
+          revenue: st.revenue,
+          expenses: st.expensesTotal,
+          net: st.netCash,
+          highlight: w === 0
+        });
+      }
+    } else {
+      const mb = getMonthBounds(state.reportMonth);
+      const prevYm = shiftMonth(state.reportMonth, -1);
+      const prevMb = getMonthBounds(prevYm);
+      startKey = mb.startKey;
+      endKey = mb.endKey;
+      prevStartKey = prevMb.startKey;
+      prevEndKey = prevMb.endKey;
+      prevLabel = formatMonthShortBR(prevYm);
+      title = "Relatório Mensal de Vendas";
+      periodSubtitle = mb.label;
+
+      series = mb.weeks.map((w) => {
+        const st = computeRangeStats(w.startKey, w.endKey, menuCostMap);
+        return {
+          key: w.startKey,
+          label: w.label,
+          subLabel: w.rangeLabel,
+          revenue: st.revenue,
+          expenses: st.expensesTotal,
+          ordersCount: st.validOrders.length,
+          highlight: false
+        };
+      });
+
+      historyTableTitle = "Comparativo dos Últimos 6 Meses";
+      for (let m = 0; m < 6; m++) {
+        const ym = shiftMonth(state.reportMonth, -m);
+        const curMb = getMonthBounds(ym);
+        const st = computeRangeStats(curMb.startKey, curMb.endKey, menuCostMap);
+        historyRows.push({
+          label: curMb.label,
+          ordersCount: st.validOrders.length,
+          ticketAvg: st.ticketAvg,
+          revenue: st.revenue,
+          expenses: st.expensesTotal,
+          net: st.netCash,
+          highlight: m === 0
+        });
+      }
+    }
+
+    const current = computeRangeStats(startKey, endKey, menuCostMap);
+    const previous = computeRangeStats(prevStartKey, prevEndKey, menuCostMap);
+    let revDeltaPct = null;
+    if (previous.revenue > 0) {
+      revDeltaPct = ((current.revenue - previous.revenue) / previous.revenue) * 100;
+    }
+
+    return {
+      mode: state.reportMode,
+      title,
+      periodSubtitle,
+      prevLabel,
+      current,
+      previous,
+      revDeltaPct,
+      series,
+      historyTableTitle,
+      historyRows
+    };
+  }
+
+  function exportReportCsv() {
+    const model = buildCurrentReportModel();
+    const cur = model.current;
+    const header = ["Secao", "Descricao", "Quantidade / Pedidos", "Faturamento (R$)", "Despesas / CMV (R$)", "Resultado (R$)"];
+    const rows = [
+      ["RESUMO", `${model.title} - ${model.periodSubtitle}`, cur.validOrders.length, cur.revenue.toFixed(2).replace(".", ","), cur.expensesTotal.toFixed(2).replace(".", ","), cur.netCash.toFixed(2).replace(".", ",")],
+      ["RESUMO", "Ticket Medio & Lucro Bruto Est. (CMV)", cur.totalUnits, cur.ticketAvg.toFixed(2).replace(".", ","), cur.estimatedCmv.toFixed(2).replace(".", ","), cur.grossProfitEst.toFixed(2).replace(".", ",")],
+      ...model.historyRows.map((h) => [
+        "EVOLUCAO",
+        h.label,
+        h.ordersCount,
+        h.revenue.toFixed(2).replace(".", ","),
+        h.expenses.toFixed(2).replace(".", ","),
+        h.net.toFixed(2).replace(".", ",")
+      ]),
+      ...cur.products.map((p) => [
+        "PRODUTO",
+        p.name,
+        p.qty,
+        p.revenue.toFixed(2).replace(".", ","),
+        p.cmv.toFixed(2).replace(".", ","),
+        p.profit.toFixed(2).replace(".", ",")
+      ]),
+      ...cur.payments.map((p) => [
+        "PAGAMENTO",
+        p.label,
+        p.count,
+        p.total.toFixed(2).replace(".", ","),
+        "0,00",
+        p.total.toFixed(2).replace(".", ",")
+      ]),
+      ...cur.expenses.map((e) => [
+        "DESPESA",
+        `${formatDateBR(e.date)} - ${e.itemName}${e.supplier ? " (" + e.supplier + ")" : ""}`,
+        `${e.qty} ${e.unit}`,
+        "0,00",
+        Number(e.totalCost || 0).toFixed(2).replace(".", ","),
+        (-Number(e.totalCost || 0)).toFixed(2).replace(".", ",")
+      ])
+    ];
+    downloadCsvFile(`relatorio-${model.mode}-brisa-do-sol-${cur.startKey}.csv`, header, rows);
+    showToast("Relatório CSV exportado!");
+  }
+
+  function printSalesReport() {
+    const model = buildCurrentReportModel();
+    const cur = model.current;
+    const win = window.open("", "_blank", "width=900,height=780");
+    if (!win) {
+      showToast("Libere pop-ups para imprimir ou salvar o relatório em PDF.");
+      return;
+    }
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html lang="pt-BR">
+      <head>
+        <meta charset="UTF-8">
+        <title>${S.escapeHtml(model.title)} — ${S.escapeHtml(model.periodSubtitle)}</title>
+        <style>
+          body { font-family: Arial, sans-serif; color: #1b1124; padding: 28px; max-width: 860px; margin: 0 auto; }
+          h1 { margin: 0 0 4px; color: #683292; font-size: 24px; }
+          h2 { margin: 24px 0 10px; color: #683292; font-size: 16px; border-bottom: 2px solid #f0e6f7; padding-bottom: 6px; }
+          .sub { color: #6b5e75; font-size: 13px; margin-bottom: 18px; }
+          .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+          .kpi { border: 1px solid #e5dcf0; border-radius: 10px; padding: 12px; background: #fbf9fd; }
+          .kpi small { display: block; color: #6b5e75; font-size: 11px; margin-bottom: 4px; }
+          .kpi strong { font-size: 18px; color: #1b1124; }
+          table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 12px; }
+          th, td { border-bottom: 1px solid #ece6f2; padding: 8px 10px; text-align: left; }
+          th { background: #f6effb; color: #683292; }
+          .pos { color: #15803d; font-weight: 700; }
+          .neg { color: #dc2626; font-weight: 700; }
+          @media print { body { padding: 12px; } }
+        </style>
+      </head>
+      <body>
+        <h1>Brisa do Sol Açaí — ${S.escapeHtml(model.title)}</h1>
+        <div class="sub">Período: <strong>${S.escapeHtml(model.periodSubtitle)}</strong> • Gerado em ${S.escapeHtml(S.formatDateTime(new Date().toISOString()))}</div>
+        <div class="kpis">
+          <div class="kpi"><small>Faturamento Bruto</small><strong>${S.money(cur.revenue)}</strong></div>
+          <div class="kpi"><small>Despesas de Compra</small><strong>${S.money(cur.expensesTotal)}</strong></div>
+          <div class="kpi"><small>Saldo Líquido (Caixa)</small><strong class="${cur.netCash >= 0 ? "pos" : "neg"}">${S.money(cur.netCash)}</strong></div>
+          <div class="kpi"><small>Pedidos / Ticket Médio</small><strong>${cur.validOrders.length} (${S.money(cur.ticketAvg)})</strong></div>
+        </div>
+        <h2>${S.escapeHtml(model.historyTableTitle)}</h2>
+        <table>
+          <thead><tr><th>Período</th><th>Pedidos</th><th>Ticket Médio</th><th>Faturamento</th><th>Despesas</th><th>Resultado</th></tr></thead>
+          <tbody>
+            ${model.historyRows
+              .map(
+                (r) => `<tr><td>${S.escapeHtml(r.label)}</td><td>${r.ordersCount}</td><td>${S.money(r.ticketAvg)}</td><td>${S.money(r.revenue)}</td><td>${S.money(r.expenses)}</td><td class="${r.net >= 0 ? "pos" : "neg"}">${S.money(r.net)}</td></tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+        <h2>Produtos Vendidos no Período</h2>
+        ${
+          cur.products.length
+            ? `<table><thead><tr><th>Produto</th><th>Unidades</th><th>Faturamento</th><th>CMV Est.</th><th>Lucro Est.</th></tr></thead><tbody>
+                ${cur.products
+                  .map(
+                    (p) => `<tr><td>${S.escapeHtml(p.name)}</td><td>${p.qty}</td><td>${S.money(p.revenue)}</td><td>${S.money(p.cmv)}</td><td class="pos">${S.money(p.profit)}</td></tr>`
+                  )
+                  .join("")}
+              </tbody></table>`
+            : `<p style="font-size:13px;color:#6b5e75;">Nenhuma venda registrada neste período.</p>`
+        }
+        <h2>Despesas de Compras no Período</h2>
+        ${
+          cur.expenses.length
+            ? `<table><thead><tr><th>Data</th><th>Produto / Insumo</th><th>Qtd</th><th>Fornecedor</th><th>Pagamento</th><th>Total</th></tr></thead><tbody>
+                ${cur.expenses
+                  .map(
+                    (e) => `<tr><td>${S.escapeHtml(formatDateBR(e.date))}</td><td>${S.escapeHtml(e.itemName)}</td><td>${e.qty} ${S.escapeHtml(e.unit)}</td><td>${S.escapeHtml(e.supplier || "—")}</td><td>${S.escapeHtml(e.payment)}</td><td><strong>${S.money(e.totalCost)}</strong></td></tr>`
+                  )
+                  .join("")}
+              </tbody></table>`
+            : `<p style="font-size:13px;color:#6b5e75;">Nenhuma despesa lançada neste período.</p>`
+        }
+        <script>window.onload = function(){ window.print(); };<\/script>
+      </body>
+      </html>
+    `);
+    win.document.close();
+  }
+
+  function exportExpensesCsv(list) {
+    if (!list.length) {
+      showToast("Não há despesas no filtro atual para exportar.");
+      return;
+    }
+    const catMap = {};
+    FC.SUPPLY_CATEGORIES.forEach((c) => {
+      catMap[c.id] = c.label;
+    });
+    const header = ["Data", "Categoria", "Produto/Insumo", "Quantidade", "Unidade", "Valor Unitario", "Total Pago", "Fornecedor", "Pagamento", "Observacao"];
+    const rows = list.map((e) => [
+      formatDateBR(e.date),
+      catMap[e.category] || e.category,
+      e.itemName,
+      String(e.qty).replace(".", ","),
+      e.unit,
+      Number(e.unitPrice || 0).toFixed(2).replace(".", ","),
+      Number(e.totalCost || 0).toFixed(2).replace(".", ","),
+      e.supplier || "",
+      e.payment || "Pix",
+      e.notes || ""
+    ]);
+    downloadCsvFile(`despesas-insumos-brisa-do-sol-${todayLocalKey()}.csv`, header, rows);
+    showToast("CSV de despesas exportado!");
   }
 
   // =========================================================================
@@ -339,7 +1088,7 @@
         <div class="container">
           <div class="auth-gate-card">
             <h2>Acesso Restrito</h2>
-            <p>Digite o PIN do lojista para visualizar todos os pedidos recebidos, atualizar status e consultar clientes cadastrados.</p>
+            <p>Digite o PIN do lojista para gerenciar pedidos, consultar relatórios diários/semanais/mensais e controlar as despesas de insumos.</p>
             ${errorMessage ? `<div class="form-error">${S.escapeHtml(errorMessage)}</div>` : ""}
             <form id="adminPinLoginForm" class="form-stack" style="text-align:left;">
               <div class="field-group">
@@ -371,11 +1120,27 @@
   // Dashboard Principal
   // =========================================================================
   function renderDashboard() {
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayKey = todayLocalKey();
+    const curMonth = todayKey.slice(0, 7);
+    const mb = getMonthBounds(curMonth);
+
     const nonCancelled = state.orders.filter((o) => o.status !== "cancelado");
-    const todayOrders = nonCancelled.filter((o) => String(o.createdAt || "").slice(0, 10) === todayKey);
+    const todayOrders = nonCancelled.filter((o) => toLocalDateKey(o.createdAt) === todayKey);
     const todayRevenue = todayOrders.reduce((acc, o) => acc + Number(o.subtotal || 0), 0);
-    const totalRevenue = nonCancelled.reduce((acc, o) => acc + Number(o.subtotal || 0), 0);
+
+    const monthOrders = nonCancelled.filter((o) => {
+      const k = toLocalDateKey(o.createdAt);
+      return k >= mb.startKey && k <= mb.endKey;
+    });
+    const monthRevenue = monthOrders.reduce((acc, o) => acc + Number(o.subtotal || 0), 0);
+    const monthExpenses = state.expenses
+      .filter((e) => {
+        const k = toLocalDateKey(e.date);
+        return k >= mb.startKey && k <= mb.endKey;
+      })
+      .reduce((acc, e) => acc + Number(e.totalCost || 0), 0);
+    const monthNet = monthRevenue - monthExpenses;
+
     const openOrders = state.orders.filter((o) => ["enviado", "preparando", "saiu"].includes(o.status));
 
     const statusCounts = {
@@ -405,21 +1170,21 @@
 
     mainEl.innerHTML = `
       <div class="app-view">
-        <section class="sub-banner" style="padding:36px 0 42px;">
+        <section class="sub-banner" style="padding:32px 0 38px;">
           <div class="container">
             <h1>Painel do Lojista</h1>
-            <nav class="breadcrumb-pill"><a href="index.html">App do Cliente</a><span class="sep">/</span><span>Gestão de Pedidos &amp; Clientes</span></nav>
+            <nav class="breadcrumb-pill"><a href="index.html">App do Cliente</a><span class="sep">/</span><span>Pedidos, Relatórios &amp; Despesas</span></nav>
           </div>
         </section>
 
         <section class="section-tight section-white">
           <div class="container">
-            <!-- 4 KPIs -->
+            <!-- 4 KPIs Executivos -->
             <div class="kpi-grid-4">
               <div class="kpi-tile">
-                <span>Pedidos Hoje</span>
-                <strong>${todayOrders.length}</strong>
-                <div class="kpi-sub">${S.money(todayRevenue)} faturado hoje</div>
+                <span>Vendas Hoje</span>
+                <strong>${S.money(todayRevenue)}</strong>
+                <div class="kpi-sub">${todayOrders.length} pedido(s) válido(s) hoje</div>
               </div>
               <div class="kpi-tile">
                 <span>Em Aberto / Preparo</span>
@@ -427,14 +1192,14 @@
                 <div class="kpi-sub">${statusCounts.enviado} novo(s) • ${statusCounts.preparando} em preparo</div>
               </div>
               <div class="kpi-tile">
-                <span>Faturamento Total</span>
-                <strong>${S.money(totalRevenue)}</strong>
-                <div class="kpi-sub">${nonCancelled.length} pedido(s) válidos</div>
+                <span>Faturamento do Mês</span>
+                <strong>${S.money(monthRevenue)}</strong>
+                <div class="kpi-sub">${monthOrders.length} pedido(s) em ${S.escapeHtml(formatMonthShortBR(curMonth))}</div>
               </div>
               <div class="kpi-tile">
-                <span>Clientes Cadastrados</span>
-                <strong>${state.accounts.length}</strong>
-                <div class="kpi-sub">Contas identificadas por telefone</div>
+                <span>Despesas do Mês</span>
+                <strong style="color:${monthExpenses > 0 ? "#d97706" : "var(--purple)"};">${S.money(monthExpenses)}</strong>
+                <div class="kpi-sub">Saldo mês: <strong style="font-size:inherit;color:${monthNet >= 0 ? "var(--green)" : "var(--danger)"};">${S.money(monthNet)}</strong></div>
               </div>
             </div>
 
@@ -442,20 +1207,32 @@
             <div class="admin-tabs-bar">
               <div class="filter-pills-row" style="margin-bottom:0;">
                 <button type="button" class="filter-pill ${state.tab === "pedidos" ? "active" : ""}" data-atab="pedidos">📦 Pedidos (${state.orders.length})</button>
-                <button type="button" class="filter-pill ${state.tab === "clientes" ? "active" : ""}" data-atab="clientes">👥 Clientes Cadastrados (${state.accounts.length})</button>
+                <button type="button" class="filter-pill ${state.tab === "relatorios" ? "active" : ""}" data-atab="relatorios">📊 Relatórios de Vendas</button>
+                <button type="button" class="filter-pill ${state.tab === "despesas" ? "active" : ""}" data-atab="despesas">💸 Despesas &amp; Insumos (${state.expenses.length})</button>
+                <button type="button" class="filter-pill ${state.tab === "clientes" ? "active" : ""}" data-atab="clientes">👥 Clientes (${state.accounts.length})</button>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-                <label class="check-row" style="font-weight:600;">
-                  <input type="checkbox" id="autoRefreshToggle" ${state.autoRefresh ? "checked" : ""}>
-                  <span>Atualizar a cada 15s</span>
-                </label>
-                <button type="button" class="btn btn-soft btn-sm" id="exportCsvBtn">↓ Exportar CSV</button>
+                ${
+                  state.tab === "pedidos"
+                    ? `
+                  <label class="check-row" style="font-weight:600;">
+                    <input type="checkbox" id="autoRefreshToggle" ${state.autoRefresh ? "checked" : ""}>
+                    <span>Atualizar a cada 15s</span>
+                  </label>
+                  <button type="button" class="btn btn-soft btn-sm" id="exportCsvBtn">↓ Exportar Pedidos CSV</button>
+                `
+                    : ""
+                }
               </div>
             </div>
 
             ${
               state.tab === "pedidos"
                 ? renderOrdersTab(filteredOrders, statusCounts)
+                : state.tab === "relatorios"
+                ? renderReportsTab()
+                : state.tab === "despesas"
+                ? renderExpensesTab()
                 : renderCustomersTab(filteredCustomers)
             }
           </div>
@@ -466,6 +1243,9 @@
     bindDashboardEvents();
   }
 
+  // =========================================================================
+  // Aba 1: Pedidos
+  // =========================================================================
   function renderOrdersTab(filteredOrders, counts) {
     return `
       <div class="shop-toolbar" style="margin-bottom:18px;">
@@ -538,7 +1318,6 @@
                           <div>
                             <strong>${item.qty}x ${S.escapeHtml(item.name)}</strong>
                             <small>${S.escapeHtml((item.details || []).join(" • "))}</small>
-                            ${item.isAdvanceOrder ? `<span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;background:var(--gold-soft);color:#9a5800;font-size:0.72rem;font-weight:700;">⚠️ Base alternativa (1 dia de antecedência)</span>` : ""}
                           </div>
                         </div>
                         <strong>${S.money(item.unitPrice * item.qty)}</strong>
@@ -548,7 +1327,6 @@
                       .join("")}
                   </div>
 
-                  <!-- Controle Rápido de Status -->
                   <div class="status-stepper" aria-label="Alterar status do pedido">
                     ${STATUS_LIST.map(
                       (st) => `
@@ -576,6 +1354,851 @@
     `;
   }
 
+  // =========================================================================
+  // Aba 2: Relatórios de Vendas (Diário, Semanal e Mensal)
+  // =========================================================================
+  function renderReportsTab() {
+    const model = buildCurrentReportModel();
+    const cur = model.current;
+    const todayKey = todayLocalKey();
+    const maxSeriesVal = Math.max(
+      1,
+      ...model.series.map((s) => Math.max(Number(s.revenue || 0), Number(s.expenses || 0)))
+    );
+
+    const deltaHtml =
+      model.revDeltaPct !== null
+        ? `<span class="report-delta ${model.revDeltaPct >= 0 ? "pos" : "neg"}">${model.revDeltaPct >= 0 ? "▲" : "▼"} ${Math.abs(model.revDeltaPct).toFixed(1)}% vs ${S.escapeHtml(model.prevLabel)}</span>`
+        : `<span class="kpi-sub">Sem vendas em ${S.escapeHtml(model.prevLabel)} para comparação</span>`;
+
+    const grossMarginPct = cur.revenue > 0 ? (cur.grossProfitEst / cur.revenue) * 100 : 0;
+
+    let pickerHtml = "";
+    if (state.reportMode === "diario") {
+      pickerHtml = `
+        <div class="report-picker-group">
+          <label for="reportDateInput">Data:</label>
+          <input type="date" id="reportDateInput" value="${S.escapeHtml(state.reportDate)}">
+          <button type="button" class="btn btn-soft btn-sm" data-rquick="hoje">Hoje</button>
+          <button type="button" class="btn btn-soft btn-sm" data-rquick="ontem">Ontem</button>
+        </div>
+      `;
+    } else if (state.reportMode === "semanal") {
+      pickerHtml = `
+        <div class="report-picker-group">
+          <label for="reportWeekInput">Dia da semana:</label>
+          <input type="date" id="reportWeekInput" value="${S.escapeHtml(state.reportWeekDate)}">
+          <button type="button" class="btn btn-soft btn-sm" data-rquick="sem-atual">Esta Semana</button>
+          <button type="button" class="btn btn-soft btn-sm" data-rquick="sem-passada">Semana Passada</button>
+        </div>
+      `;
+    } else {
+      pickerHtml = `
+        <div class="report-picker-group">
+          <label for="reportMonthInput">Mês:</label>
+          <input type="month" id="reportMonthInput" value="${S.escapeHtml(state.reportMonth)}">
+          <button type="button" class="btn btn-soft btn-sm" data-rquick="mes-atual">Este Mês</button>
+          <button type="button" class="btn btn-soft btn-sm" data-rquick="mes-passado">Mês Passado</button>
+        </div>
+      `;
+    }
+
+    const totalPayVal = Math.max(1, cur.revenue);
+    const totalModeCount = Math.max(1, cur.modeMap.delivery.count + cur.modeMap.retirada.count);
+
+    return `
+      <div class="report-controls-card">
+        <div class="report-controls-top">
+          <div class="report-period-pills" role="tablist" aria-label="Período do relatório">
+            <button type="button" class="filter-pill ${state.reportMode === "diario" ? "active" : ""}" data-rmode="diario">📅 Diário</button>
+            <button type="button" class="filter-pill ${state.reportMode === "semanal" ? "active" : ""}" data-rmode="semanal">📆 Semanal</button>
+            <button type="button" class="filter-pill ${state.reportMode === "mensal" ? "active" : ""}" data-rmode="mensal">🗓️ Mensal</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="btn btn-soft btn-sm" id="exportReportCsvBtn">↓ Exportar CSV</button>
+            <button type="button" class="btn btn-purple btn-sm" id="printReportBtn">🖨️ Imprimir / PDF</button>
+          </div>
+        </div>
+        <div class="report-controls-bottom">
+          <div>
+            <h2 class="report-title-main">${S.escapeHtml(model.title)}</h2>
+            <p class="report-subtitle-main">Período selecionado: <strong>${S.escapeHtml(model.periodSubtitle)}</strong></p>
+          </div>
+          ${pickerHtml}
+        </div>
+      </div>
+
+      <!-- 4 KPIs do Período -->
+      <div class="kpi-grid-4" style="margin-bottom:22px;">
+        <div class="kpi-tile report-kpi">
+          <span>Faturamento Bruto</span>
+          <strong>${S.money(cur.revenue)}</strong>
+          <div>${deltaHtml}</div>
+        </div>
+        <div class="kpi-tile report-kpi">
+          <span>Despesas de Compras</span>
+          <strong style="color:#d97706;">${S.money(cur.expensesTotal)}</strong>
+          <div class="kpi-sub">${cur.expenses.length} lançamento(s) de compra no período</div>
+        </div>
+        <div class="kpi-tile report-kpi">
+          <span>Saldo Líquido (Caixa)</span>
+          <strong style="color:${cur.netCash >= 0 ? "var(--green)" : "var(--danger)"};">${S.money(cur.netCash)}</strong>
+          <div class="kpi-sub">CMV est. vendas: ${S.money(cur.estimatedCmv)} (margem ${grossMarginPct.toFixed(0)}%)</div>
+        </div>
+        <div class="kpi-tile report-kpi">
+          <span>Pedidos &amp; Ticket Médio</span>
+          <strong class="pink">${cur.validOrders.length} ped.</strong>
+          <div class="kpi-sub">Ticket médio: <strong>${S.money(cur.ticketAvg)}</strong> • ${cur.totalUnits} item(ns)${cur.cancelledOrders.length ? ` • ${cur.cancelledOrders.length} canc.` : ""}</div>
+        </div>
+      </div>
+
+      <!-- Gráfico Comparativo de Barras (Vendas × Despesas) -->
+      <div class="report-panel-card" style="margin-bottom:22px;">
+        <div class="report-panel-head">
+          <div>
+            <h3>${state.reportMode === "diario" ? "Evolução dos Últimos 7 Dias" : state.reportMode === "semanal" ? "Vendas × Despesas por Dia da Semana" : "Vendas × Despesas por Semana do Mês"}</h3>
+            <p>Compare rapidamente o faturamento diário/semanal com os gastos em compra de insumos.</p>
+          </div>
+          <div class="chart-legend">
+            <span><i class="legend-dot rev"></i> Faturamento</span>
+            <span><i class="legend-dot exp"></i> Despesas</span>
+          </div>
+        </div>
+        <div class="bar-chart-grid cols-${model.series.length}">
+          ${model.series
+            .map((s) => {
+              const revH = s.revenue > 0 ? Math.max(8, Math.round((s.revenue / maxSeriesVal) * 100)) : 2;
+              const expH = s.expenses > 0 ? Math.max(8, Math.round((s.expenses / maxSeriesVal) * 100)) : 2;
+              return `
+                <div class="bar-col ${s.highlight ? "is-highlight" : ""}">
+                  <div class="bar-values">
+                    <span class="val-rev">${s.revenue > 0 ? S.money(s.revenue) : "—"}</span>
+                    ${s.expenses > 0 ? `<span class="val-exp">-${S.money(s.expenses)}</span>` : ""}
+                  </div>
+                  <div class="bar-pair">
+                    <div class="bar-fill rev ${s.revenue === 0 ? "zero" : ""}" style="height:${revH}%" title="Faturamento: ${S.money(s.revenue)} (${s.ordersCount} pedidos)"></div>
+                    <div class="bar-fill exp ${s.expenses === 0 ? "zero" : ""}" style="height:${expH}%" title="Despesas: ${S.money(s.expenses)}"></div>
+                  </div>
+                  <div class="bar-label">
+                    <strong>${S.escapeHtml(s.label)}</strong>
+                    <small>${S.escapeHtml(s.subLabel)}</small>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      </div>
+
+      <!-- Grid 2 colunas: Ranking de Produtos + Pagamento & Modalidade -->
+      <div class="report-grid-2" style="margin-bottom:22px;">
+        <div class="report-panel-card">
+          <div class="report-panel-head">
+            <div>
+              <h3>Produtos Mais Vendidos</h3>
+              <p>Faturamento, CMV estimado (ficha técnica) e lucro bruto por item.</p>
+            </div>
+          </div>
+          ${
+            cur.products.length === 0
+              ? `<div class="report-empty-mini">Nenhuma venda registrada neste período.</div>`
+              : `
+            <div class="mini-table-wrap">
+              <table class="mini-report-table">
+                <thead>
+                  <tr>
+                    <th>Produto</th>
+                    <th>Qtd.</th>
+                    <th>Receita</th>
+                    <th>Lucro Est.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${cur.products
+                    .map((p) => {
+                      const pct = cur.revenue > 0 ? Math.round((p.revenue / cur.revenue) * 100) : 0;
+                      return `
+                        <tr>
+                          <td>
+                            <strong>${S.escapeHtml(p.name)}</strong>
+                            <div class="inline-progress"><span style="width:${pct}%"></span></div>
+                          </td>
+                          <td><strong>${p.qty}x</strong></td>
+                          <td><strong>${S.money(p.revenue)}</strong><small style="display:block;color:var(--text-muted);">${pct}%</small></td>
+                          <td><strong style="color:var(--green);">${S.money(p.profit)}</strong><small style="display:block;color:var(--text-muted);">CMV ${S.money(p.cmv)}</small></td>
+                        </tr>
+                      `;
+                    })
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          `
+          }
+        </div>
+
+        <div class="report-panel-card">
+          <div class="report-panel-head">
+            <div>
+              <h3>Pagamentos, Modalidade ${state.reportMode === "diario" ? "& Turnos" : ""}</h3>
+              <p>Distribuição financeira do período selecionado.</p>
+            </div>
+          </div>
+
+          <div class="report-sub-block">
+            <h4>Formas de Pagamento</h4>
+            ${
+              cur.payments.length === 0
+                ? `<div class="report-empty-mini">Sem vendas neste período.</div>`
+                : cur.payments
+                    .map((p) => {
+                      const pct = Math.round((p.total / totalPayVal) * 100);
+                      return `
+                        <div class="metric-bar-row">
+                          <div class="metric-bar-meta">
+                            <span><strong>${S.escapeHtml(p.label)}</strong> (${p.count} ped.)</span>
+                            <strong>${S.money(p.total)} <small>(${pct}%)</small></strong>
+                          </div>
+                          <div class="metric-bar-track"><span style="width:${pct}%"></span></div>
+                        </div>
+                      `;
+                    })
+                    .join("")
+            }
+          </div>
+
+          <div class="report-sub-block">
+            <h4>Delivery × Retirada</h4>
+            <div class="mode-split-grid">
+              <div class="mode-split-box">
+                <span>🛵 Delivery</span>
+                <strong>${S.money(cur.modeMap.delivery.total)}</strong>
+                <small>${cur.modeMap.delivery.count} ped. (${cur.validOrders.length ? Math.round((cur.modeMap.delivery.count / totalModeCount) * 100) : 0}%)</small>
+              </div>
+              <div class="mode-split-box">
+                <span>🛍️ Retirada</span>
+                <strong>${S.money(cur.modeMap.retirada.total)}</strong>
+                <small>${cur.modeMap.retirada.count} ped. (${cur.validOrders.length ? Math.round((cur.modeMap.retirada.count / totalModeCount) * 100) : 0}%)</small>
+              </div>
+            </div>
+          </div>
+
+          ${
+            state.reportMode === "diario"
+              ? `
+            <div class="report-sub-block" style="margin-bottom:0;">
+              <h4>Vendas por Turno do Dia</h4>
+              <div class="shift-grid">
+                ${Object.values(cur.shiftMap)
+                  .map(
+                    (sh) => `
+                  <div class="shift-pill">
+                    <span>${S.escapeHtml(sh.label)}</span>
+                    <strong>${sh.count} ped. • ${S.money(sh.total)}</strong>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            </div>
+          `
+              : ""
+          }
+        </div>
+      </div>
+
+      <!-- Tabela Histórica Comparativa -->
+      <div class="report-panel-card" style="margin-bottom:22px;">
+        <div class="report-panel-head">
+          <div>
+            <h3>${S.escapeHtml(model.historyTableTitle)}</h3>
+            <p>Visão consolidada de faturamento, ticket médio, compras de insumos e resultado líquido.</p>
+          </div>
+          <button type="button" class="btn btn-soft btn-sm" id="jumpToExpensesBtn">+ Lançar Despesa de Compra</button>
+        </div>
+        <div class="customers-table-wrap" style="box-shadow:none;border-radius:16px;">
+          <table class="customers-table" style="min-width:640px;">
+            <thead>
+              <tr>
+                <th>Período</th>
+                <th>Pedidos</th>
+                <th>Ticket Médio</th>
+                <th>Faturamento</th>
+                <th>Despesas (Compras)</th>
+                <th>Resultado Líquido</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${model.historyRows
+                .map(
+                  (r) => `
+                <tr class="${r.highlight ? "row-highlight" : ""}">
+                  <td><strong>${S.escapeHtml(r.label)}</strong></td>
+                  <td>${r.ordersCount}</td>
+                  <td>${S.money(r.ticketAvg)}</td>
+                  <td><strong style="color:var(--purple);">${S.money(r.revenue)}</strong></td>
+                  <td><strong style="color:#d97706;">${S.money(r.expenses)}</strong></td>
+                  <td><strong style="color:${r.net >= 0 ? "var(--green)" : "var(--danger)"};">${S.money(r.net)}</strong></td>
+                </tr>
+              `
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      ${
+        cur.expenses.length > 0
+          ? `
+        <div class="report-panel-card">
+          <div class="report-panel-head">
+            <div>
+              <h3>Despesas Registradas neste Período (${cur.expenses.length})</h3>
+              <p>Todas as compras de insumos contabilizadas no saldo líquido acima.</p>
+            </div>
+          </div>
+          <div class="customers-table-wrap" style="box-shadow:none;border-radius:16px;">
+            <table class="customers-table" style="min-width:600px;">
+              <thead>
+                <tr><th>Data</th><th>Produto / Insumo</th><th>Quantidade</th><th>Fornecedor</th><th>Total</th></tr>
+              </thead>
+              <tbody>
+                ${cur.expenses
+                  .map(
+                    (e) => `
+                  <tr>
+                    <td>${S.escapeHtml(formatDateBR(e.date))}</td>
+                    <td><strong>${S.escapeHtml(e.itemName)}</strong></td>
+                    <td>${e.qty} ${S.escapeHtml(e.unit)}</td>
+                    <td>${S.escapeHtml(e.supplier || "—")}</td>
+                    <td><strong style="color:#d97706;">${S.money(e.totalCost)}</strong></td>
+                  </tr>
+                `
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `
+          : ""
+      }
+    `;
+  }
+
+  // =========================================================================
+  // Aba 3: Despesas de Compra de Todos os Insumos & Fichas Técnicas
+  // =========================================================================
+  function getFilteredExpenses() {
+    const todayKey = todayLocalKey();
+    const wb = getWeekBounds(todayKey);
+    const mb = getMonthBounds(todayKey.slice(0, 7));
+
+    return state.expenses.filter((e) => {
+      const k = toLocalDateKey(e.date);
+      if (state.expensePeriodFilter === "dia" && k !== todayKey) return false;
+      if (state.expensePeriodFilter === "semana" && (k < wb.startKey || k > wb.endKey)) return false;
+      if (state.expensePeriodFilter === "mes" && (k < mb.startKey || k > mb.endKey)) return false;
+      if (state.expenseCategoryFilter !== "todas" && e.category !== state.expenseCategoryFilter) return false;
+      if (state.expenseSearch) {
+        const q = state.expenseSearch.toLowerCase();
+        const hay = `${e.itemName} ${e.supplier} ${e.notes} ${e.payment}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderExpensesTab() {
+    const resolvedSupplies = FC.getResolvedSupplies(state.supplyCosts);
+    const menuCosts = FC.computeMenuCosts(state.supplyCosts);
+    const avgMargin =
+      menuCosts.length > 0 ? menuCosts.reduce((acc, m) => acc + m.marginPct, 0) / menuCosts.length : 0;
+
+    const filteredExpenses = getFilteredExpenses();
+    const filteredTotal = filteredExpenses.reduce((acc, e) => acc + Number(e.totalCost || 0), 0);
+    const allExpensesTotal = state.expenses.reduce((acc, e) => acc + Number(e.totalCost || 0), 0);
+
+    const showCloudBanner = S.getBackendMode() === "supabase" && !isCloudFinanceEnabled();
+
+    return `
+      ${
+        showCloudBanner
+          ? `
+        <div class="cloud-finance-banner">
+          <div>
+            <strong>💾 Despesas salvas automaticamente ${state.financeSource === "local-server" ? "no servidor local (db.json)" : "neste dispositivo"}</strong>
+            <p>Para sincronizar também as despesas de compra na nuvem Supabase entre celular e computador, rode o arquivo <code>supabase/finance_upgrade.sql</code> no SQL Editor do Supabase e clique ao lado.</p>
+          </div>
+          <button type="button" class="btn btn-purple btn-sm" id="activateCloudFinanceBtn">☁️ Sincronizar na Nuvem</button>
+        </div>
+      `
+          : ""
+      }
+
+      <!-- 4 KPIs de Despesas & Custos -->
+      <div class="kpi-grid-4" style="margin-bottom:20px;">
+        <div class="kpi-tile">
+          <span>Despesas (Filtro Atual)</span>
+          <strong style="color:#d97706;">${S.money(filteredTotal)}</strong>
+          <div class="kpi-sub">${filteredExpenses.length} compra(s) no período filtrado</div>
+        </div>
+        <div class="kpi-tile">
+          <span>Total Acumulado de Compras</span>
+          <strong>${S.money(allExpensesTotal)}</strong>
+          <div class="kpi-sub">${state.expenses.length} lançamento(s) registrado(s)</div>
+        </div>
+        <div class="kpi-tile">
+          <span>Insumos do Cardápio</span>
+          <strong class="pink">${resolvedSupplies.length} itens</strong>
+          <div class="kpi-sub">100% dos cremes, acomp., recheios e embalagens</div>
+        </div>
+        <div class="kpi-tile">
+          <span>Margem Bruta Média</span>
+          <strong style="color:var(--green);">${avgMargin.toFixed(1)}%</strong>
+          <div class="kpi-sub">Calculada nos ${menuCosts.length} itens do cardápio</div>
+        </div>
+      </div>
+
+      <!-- Sub-abas de Despesas & Custos -->
+      <div class="filter-pills-row" style="margin-bottom:20px;">
+        <button type="button" class="filter-pill ${state.expenseSubTab === "lancamentos" ? "active" : ""}" data-esub="lancamentos">🧾 Lançar &amp; Histórico de Compras (${state.expenses.length})</button>
+        <button type="button" class="filter-pill ${state.expenseSubTab === "insumos" ? "active" : ""}" data-esub="insumos">📦 Todos os 42 Produtos / Insumos</button>
+        <button type="button" class="filter-pill ${state.expenseSubTab === "fichas" ? "active" : ""}" data-esub="fichas">🥣 Custo &amp; Lucro do Cardápio (15 itens)</button>
+      </div>
+
+      ${
+        state.expenseSubTab === "lancamentos"
+          ? renderExpenseEntriesSubTab(resolvedSupplies, filteredExpenses, filteredTotal)
+          : state.expenseSubTab === "insumos"
+          ? renderAllSuppliesSubTab(resolvedSupplies)
+          : renderMenuRecipesSubTab(menuCosts)
+      }
+    `;
+  }
+
+  function renderExpenseEntriesSubTab(resolvedSupplies, filteredExpenses, filteredTotal) {
+    const editing = state.editingExpenseId
+      ? state.expenses.find((e) => e.id === state.editingExpenseId) || null
+      : null;
+
+    const prefillSupply =
+      !editing && state.prefillSupplyId
+        ? resolvedSupplies.find((s) => s.id === state.prefillSupplyId) || null
+        : null;
+
+    const selSupplyId = editing ? editing.supplyId || "__custom__" : prefillSupply ? prefillSupply.id : "";
+    const initCat = editing ? editing.category : prefillSupply ? prefillSupply.category : "cremes";
+    const initName = editing ? editing.itemName : prefillSupply ? prefillSupply.name : "";
+    const initDate = editing ? toLocalDateKey(editing.date) : todayLocalKey();
+    const initQty = editing ? editing.qty : 1;
+    const initUnit = editing ? editing.unit : prefillSupply ? prefillSupply.packLabel : "un";
+    const initUnitPrice = editing ? editing.unitPrice : prefillSupply ? prefillSupply.price : "";
+    const initTotal = editing ? editing.totalCost : prefillSupply ? prefillSupply.price : "";
+    const initSupplier = editing ? editing.supplier : "";
+    const initPay = editing ? editing.payment : "Pix";
+    const initNotes = editing ? editing.notes : "";
+
+    const catMap = {};
+    FC.SUPPLY_CATEGORIES.forEach((c) => {
+      catMap[c.id] = c;
+    });
+
+    // Agrupar gasto filtrado por categoria
+    const spentByCat = {};
+    filteredExpenses.forEach((e) => {
+      const cid = e.category || "operacional";
+      spentByCat[cid] = (spentByCat[cid] || 0) + Number(e.totalCost || 0);
+    });
+    const catEntries = Object.entries(spentByCat)
+      .map(([cid, total]) => ({ cat: catMap[cid] || { id: cid, label: cid, icon: "📦", color: "#683292" }, total }))
+      .sort((a, b) => b.total - a.total);
+
+    return `
+      <!-- Formulário de Lançamento de Despesa -->
+      <div class="expense-form-card" id="expenseFormCard">
+        <div class="report-panel-head" style="margin-bottom:16px;">
+          <div>
+            <h3>${editing ? "✏️ Editar Despesa de Compra" : "➕ Registrar Despesa de Compra de Insumo"}</h3>
+            <p>Escolha qualquer um dos 42 produtos usados no cardápio (ou cadastre uma despesa operacional livre).</p>
+          </div>
+          ${editing ? `<button type="button" class="btn btn-soft btn-sm" id="cancelEditExpenseBtn">Cancelar edição</button>` : ""}
+        </div>
+
+        <form id="expenseEntryForm" class="expense-form-grid">
+          <div class="field-group span-2">
+            <label for="expSupplySelect">Produto / Insumo do Cardápio *</label>
+            <select id="expSupplySelect">
+              <option value="">— Selecione um dos 42 insumos usados no cardápio —</option>
+              ${FC.SUPPLY_CATEGORIES.filter((c) => c.id !== "operacional")
+                .map(
+                  (cat) => `
+                <optgroup label="${S.escapeHtml(cat.icon + " " + cat.label)}">
+                  ${resolvedSupplies
+                    .filter((s) => s.category === cat.id)
+                    .map(
+                      (s) => `
+                    <option value="${S.escapeHtml(s.id)}" ${selSupplyId === s.id ? "selected" : ""}>
+                      ${S.escapeHtml(s.name)} — ${S.escapeHtml(s.packLabel)} (ref. ${S.money(s.price)})
+                    </option>
+                  `
+                    )
+                    .join("")}
+                </optgroup>
+              `
+                )
+                .join("")}
+              <optgroup label="⚡ Despesa Avulsa / Operacional">
+                <option value="__custom__" ${selSupplyId === "__custom__" ? "selected" : ""}>✏️ Outro produto / gasto operacional (digitar nome)</option>
+              </optgroup>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label for="expDateInput">Data da Compra *</label>
+            <input type="date" id="expDateInput" value="${S.escapeHtml(initDate)}" required>
+          </div>
+
+          <div class="field-group">
+            <label for="expCategorySelect">Categoria *</label>
+            <select id="expCategorySelect">
+              ${FC.SUPPLY_CATEGORIES.map(
+                (c) => `<option value="${S.escapeHtml(c.id)}" ${initCat === c.id ? "selected" : ""}>${S.escapeHtml(c.icon + " " + c.label)}</option>`
+              ).join("")}
+            </select>
+          </div>
+
+          <div class="field-group span-2">
+            <label for="expItemNameInput">Descrição / Nome do Produto *</label>
+            <input type="text" id="expItemNameInput" value="${S.escapeHtml(initName)}" placeholder="Ex: Açaí (Creme Base) ou Pote Isopor 300 ml" required>
+          </div>
+
+          <div class="field-group">
+            <label for="expQtyInput">Quantidade *</label>
+            <input type="number" id="expQtyInput" step="0.01" min="0.01" value="${S.escapeHtml(String(initQty))}" required>
+          </div>
+
+          <div class="field-group">
+            <label for="expUnitInput">Embalagem / Unid.</label>
+            <input type="text" id="expUnitInput" value="${S.escapeHtml(initUnit)}" placeholder="Ex: Caixa 10L, kg, fardo">
+          </div>
+
+          <div class="field-group">
+            <label for="expUnitPriceInput">Valor Unitário (R$)</label>
+            <input type="number" id="expUnitPriceInput" step="0.01" min="0" value="${initUnitPrice !== "" ? Number(initUnitPrice).toFixed(2) : ""}" placeholder="0,00">
+          </div>
+
+          <div class="field-group">
+            <label for="expTotalInput">Valor Total Pago (R$) *</label>
+            <input type="number" id="expTotalInput" step="0.01" min="0.01" value="${initTotal !== "" ? Number(initTotal).toFixed(2) : ""}" placeholder="0,00" required>
+          </div>
+
+          <div class="field-group">
+            <label for="expSupplierInput">Fornecedor / Atacado</label>
+            <input type="text" id="expSupplierInput" value="${S.escapeHtml(initSupplier)}" placeholder="Ex: Atacadão, Distribuidora...">
+          </div>
+
+          <div class="field-group">
+            <label for="expPaymentSelect">Forma de Pagamento</label>
+            <select id="expPaymentSelect">
+              ${EXPENSE_PAYMENTS.map((p) => `<option value="${S.escapeHtml(p)}" ${initPay === p ? "selected" : ""}>${S.escapeHtml(p)}</option>`).join("")}
+            </select>
+          </div>
+
+          <div class="field-group span-2">
+            <label for="expNotesInput">Observações (opcional)</label>
+            <input type="text" id="expNotesInput" value="${S.escapeHtml(initNotes)}" placeholder="Ex: Nota fiscal, marca comprada, promoção...">
+          </div>
+
+          <div class="expense-form-footer span-full">
+            <label class="check-row" style="font-weight:600;">
+              <input type="checkbox" id="expSyncCatalogCheck" checked>
+              <span>Atualizar preço de referência na Ficha Técnica com este valor unitário</span>
+            </label>
+            <button type="submit" class="btn btn-pink">${editing ? "💾 Salvar Alteração" : "✓ Registrar Despesa"}</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Gastos por Categoria (quando há despesas filtradas) -->
+      ${
+        catEntries.length > 0
+          ? `
+        <div class="report-panel-card" style="margin-bottom:20px;">
+          <div class="report-panel-head" style="margin-bottom:14px;">
+            <div>
+              <h3>Gastos por Categoria de Insumo</h3>
+              <p>Total de ${S.money(filteredTotal)} distribuído entre as categorias do filtro atual.</p>
+            </div>
+          </div>
+          <div class="cat-spend-grid">
+            ${catEntries
+              .map(({ cat, total }) => {
+                const pct = filteredTotal > 0 ? Math.round((total / filteredTotal) * 100) : 0;
+                return `
+                  <div class="metric-bar-row">
+                    <div class="metric-bar-meta">
+                      <span>${S.escapeHtml(cat.icon)} <strong>${S.escapeHtml(cat.label)}</strong></span>
+                      <strong>${S.money(total)} <small>(${pct}%)</small></strong>
+                    </div>
+                    <div class="metric-bar-track"><span style="width:${pct}%;background:${S.escapeHtml(cat.color)};"></span></div>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+      `
+          : ""
+      }
+
+      <!-- Filtros do Histórico de Compras -->
+      <div class="shop-toolbar" style="margin-bottom:14px;">
+        <div class="filter-pills-row" style="margin-bottom:0;">
+          <button type="button" class="filter-pill ${state.expensePeriodFilter === "dia" ? "active" : ""}" data-eperiod="dia">Hoje</button>
+          <button type="button" class="filter-pill ${state.expensePeriodFilter === "semana" ? "active" : ""}" data-eperiod="semana">Esta Semana</button>
+          <button type="button" class="filter-pill ${state.expensePeriodFilter === "mes" ? "active" : ""}" data-eperiod="mes">Este Mês</button>
+          <button type="button" class="filter-pill ${state.expensePeriodFilter === "tudo" ? "active" : ""}" data-eperiod="tudo">Tudo</button>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+          <select id="expCatFilterSelect" class="admin-compact-select">
+            <option value="todas">Todas as categorias</option>
+            ${FC.SUPPLY_CATEGORIES.map(
+              (c) => `<option value="${S.escapeHtml(c.id)}" ${state.expenseCategoryFilter === c.id ? "selected" : ""}>${S.escapeHtml(c.icon + " " + c.label)}</option>`
+            ).join("")}
+          </select>
+          <div class="pill-search" style="width:240px;">
+            <input type="search" id="expSearchInput" value="${S.escapeHtml(state.expenseSearch)}" placeholder="Buscar insumo ou fornecedor...">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </div>
+          <button type="button" class="btn btn-soft btn-sm" id="exportExpensesCsvBtn">↓ CSV Despesas</button>
+        </div>
+      </div>
+
+      ${
+        filteredExpenses.length === 0
+          ? `
+        <div class="empty-state-box">
+          <h3>Nenhuma despesa registrada neste filtro</h3>
+          <p>Use o formulário acima ou vá na aba <strong>"Todos os 42 Produtos / Insumos"</strong> para clicar em <strong>+ Comprar</strong> em qualquer ingrediente ou embalagem do cardápio.</p>
+          <button type="button" class="btn btn-purple btn-sm" data-esub="insumos">Ver Lista Completa dos 42 Insumos →</button>
+        </div>
+      `
+          : `
+        <div class="customers-table-wrap">
+          <table class="customers-table" style="min-width:780px;">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Produto / Insumo</th>
+                <th>Categoria</th>
+                <th>Qtd.</th>
+                <th>Fornecedor &amp; Pag.</th>
+                <th>Total Pago</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredExpenses
+                .map((e) => {
+                  const cat = catMap[e.category] || { icon: "📦", label: e.category };
+                  return `
+                    <tr>
+                      <td><strong>${S.escapeHtml(formatDateBR(e.date))}</strong></td>
+                      <td>
+                        <strong style="display:block;">${S.escapeHtml(e.itemName)}</strong>
+                        ${e.notes ? `<small style="color:var(--text-muted);">${S.escapeHtml(e.notes)}</small>` : ""}
+                      </td>
+                      <td><span class="meta-chip">${S.escapeHtml(cat.icon + " " + cat.label)}</span></td>
+                      <td>${e.qty} ${S.escapeHtml(e.unit)}<small style="display:block;color:var(--text-muted);">${S.money(e.unitPrice)} / un</small></td>
+                      <td>
+                        <span>${S.escapeHtml(e.supplier || "Não informado")}</span>
+                        <small style="display:block;color:var(--text-muted);">${S.escapeHtml(e.payment || "Pix")}</small>
+                      </td>
+                      <td><strong style="color:#d97706;font-size:1rem;">${S.money(e.totalCost)}</strong></td>
+                      <td>
+                        <div style="display:flex;gap:6px;">
+                          <button type="button" class="btn btn-soft btn-sm" data-edit-exp="${S.escapeHtml(e.id)}">Editar</button>
+                          <button type="button" class="btn btn-danger-soft btn-sm" data-del-exp="${S.escapeHtml(e.id)}">Excluir</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `
+      }
+    `;
+  }
+
+  function renderAllSuppliesSubTab(resolvedSupplies) {
+    // Soma total já comprado por supplyId
+    const boughtBySupply = {};
+    state.expenses.forEach((e) => {
+      if (e.supplyId) {
+        boughtBySupply[e.supplyId] = (boughtBySupply[e.supplyId] || 0) + Number(e.totalCost || 0);
+      }
+    });
+
+    const catCounts = {};
+    resolvedSupplies.forEach((s) => {
+      catCounts[s.category] = (catCounts[s.category] || 0) + 1;
+    });
+
+    const filtered = resolvedSupplies.filter((s) => {
+      if (state.supplyCatFilter !== "todas" && s.category !== state.supplyCatFilter) return false;
+      if (state.supplySearch) {
+        const q = state.supplySearch.toLowerCase();
+        if (!`${s.name} ${s.usedIn} ${s.packLabel}`.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    });
+
+    const catMap = {};
+    FC.SUPPLY_CATEGORIES.forEach((c) => {
+      catMap[c.id] = c;
+    });
+
+    return `
+      <div class="report-panel-card" style="margin-bottom:18px;">
+        <div class="report-panel-head" style="margin-bottom:12px;">
+          <div>
+            <h3>Catálogo Completo de Insumos Usados no Cardápio (42 Produtos)</h3>
+            <p>Ajuste o <strong>Preço de Compra</strong> e o <strong>Rendimento</strong> de qualquer insumo conforme sua nota fiscal — o custo por porção e a margem dos 15 itens do cardápio recalculam na hora!</p>
+          </div>
+          <button type="button" class="btn btn-soft btn-sm" id="resetSupplyCostsBtn">↺ Restaurar Referências</button>
+        </div>
+
+        <div class="shop-toolbar" style="margin-bottom:14px;">
+          <div class="pill-search" style="width:320px;">
+            <input type="search" id="supplySearchInput" value="${S.escapeHtml(state.supplySearch)}" placeholder="Buscar creme, acompanhamento, fruta, pote...">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </div>
+          <span style="font-size:0.86rem;color:var(--text-muted);">Exibindo <strong>${filtered.length}</strong> de ${resolvedSupplies.length} insumos</span>
+        </div>
+
+        <div class="filter-pills-row" style="margin-bottom:16px;">
+          <button type="button" class="filter-pill ${state.supplyCatFilter === "todas" ? "active" : ""}" data-scat="todas">Todos (${resolvedSupplies.length})</button>
+          ${FC.SUPPLY_CATEGORIES.filter((c) => c.id !== "operacional")
+            .map(
+              (c) => `
+            <button type="button" class="filter-pill ${state.supplyCatFilter === c.id ? "active" : ""}" data-scat="${S.escapeHtml(c.id)}">
+              ${S.escapeHtml(c.icon)} ${S.escapeHtml(c.label)} (${catCounts[c.id] || 0})
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+
+        <div class="customers-table-wrap" style="box-shadow:none;border-radius:16px;">
+          <table class="customers-table supply-table" style="min-width:860px;">
+            <thead>
+              <tr>
+                <th>Insumo &amp; Onde é Usado no Cardápio</th>
+                <th>Embalagem</th>
+                <th>Preço Compra (R$)</th>
+                <th>Rendimento (porções)</th>
+                <th>Custo / Porção</th>
+                <th>Já Comprado</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered
+                .map((s) => {
+                  const cat = catMap[s.category] || { icon: "📦", label: s.category };
+                  const totalBought = boughtBySupply[s.id] || 0;
+                  return `
+                    <tr>
+                      <td>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <strong>${S.escapeHtml(s.name)}</strong>
+                          ${s.isCustom ? `<span class="custom-cost-tag">Editado</span>` : ""}
+                        </div>
+                        <small style="display:block;color:var(--text-muted);margin-top:2px;">${S.escapeHtml(cat.icon + " " + cat.label)} • ${S.escapeHtml(s.usedIn)}</small>
+                      </td>
+                      <td>
+                        <span style="font-weight:600;">${S.escapeHtml(s.packLabel)}</span>
+                        <small style="display:block;color:var(--text-muted);">${S.escapeHtml(s.portionLabel)}</small>
+                      </td>
+                      <td>
+                        <input type="number" step="0.01" min="0" class="inline-cost-input" data-cost-price="${S.escapeHtml(s.id)}" value="${Number(s.price).toFixed(2)}" aria-label="Preço de compra de ${S.escapeHtml(s.name)}">
+                      </td>
+                      <td>
+                        <input type="number" step="1" min="1" class="inline-cost-input small" data-cost-yield="${S.escapeHtml(s.id)}" value="${Math.round(s.yieldQty)}" aria-label="Rendimento de ${S.escapeHtml(s.name)}">
+                      </td>
+                      <td><strong style="color:var(--purple);">${S.money(s.unitCost)}</strong></td>
+                      <td><strong style="color:${totalBought > 0 ? "#d97706" : "var(--text-muted)"};">${totalBought > 0 ? S.money(totalBought) : "R$ 0,00"}</strong></td>
+                      <td>
+                        <button type="button" class="btn btn-pink btn-sm" data-quick-buy="${S.escapeHtml(s.id)}">+ Comprar</button>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderMenuRecipesSubTab(menuCosts) {
+    return `
+      <div class="report-panel-card">
+        <div class="report-panel-head" style="margin-bottom:14px;">
+          <div>
+            <h3>Custo Estimado &amp; Margem de Lucro — Todos os ${menuCosts.length} Itens do Cardápio</h3>
+            <p>Cálculo automático baseado nos custos de compra dos 42 insumos (embalagem + cremes + acompanhamentos + recheios + frutas + caldas + kit descartáveis).</p>
+          </div>
+          <button type="button" class="btn btn-soft btn-sm" data-esub="insumos">✏️ Ajustar Preços dos Insumos</button>
+        </div>
+
+        <div class="customers-table-wrap" style="box-shadow:none;border-radius:16px;">
+          <table class="customers-table" style="min-width:780px;">
+            <thead>
+              <tr>
+                <th>Item do Cardápio</th>
+                <th>Insumos Utilizados na Composição</th>
+                <th>Preço Venda</th>
+                <th>Custo Insumos (CMV)</th>
+                <th>Lucro Bruto</th>
+                <th>Margem</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${menuCosts
+                .map((m) => {
+                  const badgeClass = m.marginPct >= 40 ? "margin-good" : m.marginPct >= 25 ? "margin-mid" : "margin-low";
+                  return `
+                    <tr>
+                      <td>
+                        <strong style="display:block;">${S.escapeHtml(m.name)}</strong>
+                        <small style="color:var(--text-muted);">${S.escapeHtml(m.categoryLabel)}</small>
+                      </td>
+                      <td style="font-size:0.84rem;color:var(--text-body);max-width:340px;">${S.escapeHtml(m.compositionText)}</td>
+                      <td><strong>${S.money(m.salePrice)}</strong></td>
+                      <td><strong style="color:#d97706;">${S.money(m.cmv)}</strong></td>
+                      <td><strong style="color:var(--green);">${S.money(m.profit)}</strong></td>
+                      <td><span class="margin-pill ${badgeClass}">${m.marginPct.toFixed(1)}%</span></td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // Aba 4: Clientes Cadastrados
+  // =========================================================================
   function renderCustomersTab(customers) {
     return `
       <div class="shop-toolbar" style="margin-bottom:18px;">
@@ -647,7 +2270,11 @@
     `;
   }
 
+  // =========================================================================
+  // Bind de Eventos do Dashboard
+  // =========================================================================
   function bindDashboardEvents() {
+    // Abas principais
     mainEl.querySelectorAll("[data-atab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.tab = btn.dataset.atab;
@@ -666,6 +2293,7 @@
     const csvBtn = document.getElementById("exportCsvBtn");
     if (csvBtn) csvBtn.addEventListener("click", exportCsv);
 
+    // ---- Pedidos ----
     const orderSearch = document.getElementById("adminOrderSearch");
     if (orderSearch) {
       orderSearch.addEventListener("input", () => {
@@ -737,9 +2365,330 @@
         renderDashboard();
       });
     });
+
+    // ---- Relatórios (Diário / Semanal / Mensal) ----
+    mainEl.querySelectorAll("[data-rmode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.reportMode = btn.dataset.rmode;
+        renderDashboard();
+      });
+    });
+
+    const repDate = document.getElementById("reportDateInput");
+    if (repDate) {
+      repDate.addEventListener("change", () => {
+        if (repDate.value) {
+          state.reportDate = repDate.value;
+          renderDashboard();
+        }
+      });
+    }
+
+    const repWeek = document.getElementById("reportWeekInput");
+    if (repWeek) {
+      repWeek.addEventListener("change", () => {
+        if (repWeek.value) {
+          state.reportWeekDate = repWeek.value;
+          renderDashboard();
+        }
+      });
+    }
+
+    const repMonth = document.getElementById("reportMonthInput");
+    if (repMonth) {
+      repMonth.addEventListener("change", () => {
+        if (repMonth.value) {
+          state.reportMonth = repMonth.value;
+          renderDashboard();
+        }
+      });
+    }
+
+    mainEl.querySelectorAll("[data-rquick]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const q = btn.dataset.rquick;
+        const today = todayLocalKey();
+        if (q === "hoje") state.reportDate = today;
+        else if (q === "ontem") state.reportDate = addDays(today, -1);
+        else if (q === "sem-atual") state.reportWeekDate = today;
+        else if (q === "sem-passada") state.reportWeekDate = addDays(today, -7);
+        else if (q === "mes-atual") state.reportMonth = today.slice(0, 7);
+        else if (q === "mes-passado") state.reportMonth = shiftMonth(today.slice(0, 7), -1);
+        renderDashboard();
+      });
+    });
+
+    const exportRepBtn = document.getElementById("exportReportCsvBtn");
+    if (exportRepBtn) exportRepBtn.addEventListener("click", exportReportCsv);
+
+    const printRepBtn = document.getElementById("printReportBtn");
+    if (printRepBtn) printRepBtn.addEventListener("click", printSalesReport);
+
+    const jumpExpBtn = document.getElementById("jumpToExpensesBtn");
+    if (jumpExpBtn) {
+      jumpExpBtn.addEventListener("click", () => {
+        state.tab = "despesas";
+        state.expenseSubTab = "lancamentos";
+        renderDashboard();
+      });
+    }
+
+    // ---- Despesas & Insumos ----
+    const cloudSyncBtn = document.getElementById("activateCloudFinanceBtn");
+    if (cloudSyncBtn) {
+      cloudSyncBtn.addEventListener("click", activateCloudFinanceSync);
+    }
+
+    mainEl.querySelectorAll("[data-esub]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.expenseSubTab = btn.dataset.esub;
+        state.editingExpenseId = null;
+        renderDashboard();
+      });
+    });
+
+    // Formulário de lançamento de despesa
+    const expSupplySelect = document.getElementById("expSupplySelect");
+    const expCategorySelect = document.getElementById("expCategorySelect");
+    const expItemNameInput = document.getElementById("expItemNameInput");
+    const expQtyInput = document.getElementById("expQtyInput");
+    const expUnitInput = document.getElementById("expUnitInput");
+    const expUnitPriceInput = document.getElementById("expUnitPriceInput");
+    const expTotalInput = document.getElementById("expTotalInput");
+
+    if (expSupplySelect) {
+      expSupplySelect.addEventListener("change", () => {
+        const val = expSupplySelect.value;
+        if (!val || val === "__custom__") {
+          if (val === "__custom__") {
+            expCategorySelect.value = "operacional";
+            expItemNameInput.value = "";
+            expUnitInput.value = "un";
+            expUnitPriceInput.value = "";
+            expTotalInput.value = "";
+            expItemNameInput.focus();
+          }
+          return;
+        }
+        const resolved = FC.getResolvedSupplies(state.supplyCosts);
+        const found = resolved.find((s) => s.id === val);
+        if (found) {
+          expCategorySelect.value = found.category;
+          expItemNameInput.value = found.name;
+          expUnitInput.value = found.packLabel;
+          const qty = Math.max(0.01, Number(expQtyInput.value || 1));
+          expUnitPriceInput.value = Number(found.price).toFixed(2);
+          expTotalInput.value = (found.price * qty).toFixed(2);
+        }
+      });
+    }
+
+    function recalcTotalFromUnit() {
+      const qty = Math.max(0.01, Number(expQtyInput?.value || 1));
+      const unitP = Number(expUnitPriceInput?.value || 0);
+      if (expTotalInput && unitP > 0) {
+        expTotalInput.value = (qty * unitP).toFixed(2);
+      }
+    }
+
+    if (expQtyInput) expQtyInput.addEventListener("input", recalcTotalFromUnit);
+    if (expUnitPriceInput) expUnitPriceInput.addEventListener("input", recalcTotalFromUnit);
+    if (expTotalInput) {
+      expTotalInput.addEventListener("input", () => {
+        const qty = Math.max(0.01, Number(expQtyInput?.value || 1));
+        const tot = Number(expTotalInput.value || 0);
+        if (expUnitPriceInput && tot > 0) {
+          expUnitPriceInput.value = (tot / qty).toFixed(2);
+        }
+      });
+    }
+
+    const cancelEditExpBtn = document.getElementById("cancelEditExpenseBtn");
+    if (cancelEditExpBtn) {
+      cancelEditExpBtn.addEventListener("click", () => {
+        state.editingExpenseId = null;
+        state.prefillSupplyId = "";
+        renderDashboard();
+      });
+    }
+
+    const expenseForm = document.getElementById("expenseEntryForm");
+    if (expenseForm) {
+      expenseForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const supplyVal = expSupplySelect ? expSupplySelect.value : "";
+        const supplyId = supplyVal && supplyVal !== "__custom__" ? supplyVal : "";
+        const itemName = (expItemNameInput?.value || "").trim();
+        const qty = Math.max(0.01, Number(expQtyInput?.value || 1));
+        const totalCost = Number(expTotalInput?.value || 0);
+        const unitPrice = Number(expUnitPriceInput?.value || totalCost / qty);
+
+        if (!itemName || !isFinite(totalCost) || totalCost <= 0) {
+          showToast("Informe o nome do produto e um valor pago maior que zero.");
+          return;
+        }
+
+        const existing = state.editingExpenseId
+          ? state.expenses.find((ex) => ex.id === state.editingExpenseId)
+          : null;
+
+        await persistExpense({
+          id: existing?.id,
+          createdAt: existing?.createdAt,
+          date: document.getElementById("expDateInput")?.value || todayLocalKey(),
+          category: expCategorySelect?.value || "operacional",
+          supplyId,
+          itemName,
+          qty,
+          unit: (expUnitInput?.value || "un").trim(),
+          unitPrice: unitPrice > 0 ? unitPrice : totalCost / qty,
+          totalCost,
+          supplier: (document.getElementById("expSupplierInput")?.value || "").trim(),
+          payment: document.getElementById("expPaymentSelect")?.value || "Pix",
+          notes: (document.getElementById("expNotesInput")?.value || "").trim()
+        });
+
+        // Atualiza preço de referência na ficha técnica se checkbox estiver marcado
+        const syncCheck = document.getElementById("expSyncCatalogCheck");
+        if (supplyId && syncCheck && syncCheck.checked && unitPrice > 0) {
+          const prev = state.supplyCosts[supplyId] || {};
+          const nextCosts = {
+            ...state.supplyCosts,
+            [supplyId]: { ...prev, price: Number(unitPrice.toFixed(2)) }
+          };
+          await persistSupplyCosts(nextCosts);
+        }
+
+        state.editingExpenseId = null;
+        state.prefillSupplyId = "";
+        showToast(existing ? "Despesa atualizada!" : "Despesa de compra registrada!");
+        renderDashboard();
+      });
+    }
+
+    mainEl.querySelectorAll("[data-eperiod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.expensePeriodFilter = btn.dataset.eperiod;
+        renderDashboard();
+      });
+    });
+
+    const expCatFilter = document.getElementById("expCatFilterSelect");
+    if (expCatFilter) {
+      expCatFilter.addEventListener("change", () => {
+        state.expenseCategoryFilter = expCatFilter.value;
+        renderDashboard();
+      });
+    }
+
+    const expSearchInput = document.getElementById("expSearchInput");
+    if (expSearchInput) {
+      expSearchInput.addEventListener("input", () => {
+        state.expenseSearch = expSearchInput.value.trim();
+        renderDashboard();
+        const fresh = document.getElementById("expSearchInput");
+        if (fresh) {
+          fresh.focus();
+          fresh.setSelectionRange(fresh.value.length, fresh.value.length);
+        }
+      });
+    }
+
+    const exportExpBtn = document.getElementById("exportExpensesCsvBtn");
+    if (exportExpBtn) {
+      exportExpBtn.addEventListener("click", () => exportExpensesCsv(getFilteredExpenses()));
+    }
+
+    mainEl.querySelectorAll("[data-edit-exp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.editingExpenseId = btn.dataset.editExp;
+        state.prefillSupplyId = "";
+        renderDashboard();
+        document.getElementById("expenseFormCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    mainEl.querySelectorAll("[data-del-exp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const exp = state.expenses.find((e) => e.id === btn.dataset.delExp);
+        if (!exp) return;
+        pendingDeleteExpenseId = exp.id;
+        document.getElementById("deleteExpenseText").textContent = `Tem certeza que deseja excluir a despesa "${exp.itemName}" (${S.money(exp.totalCost)})?`;
+        document.getElementById("deleteExpenseModal").classList.remove("hidden");
+      });
+    });
+
+    // ---- Catálogo dos 42 Insumos ----
+    mainEl.querySelectorAll("[data-scat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.supplyCatFilter = btn.dataset.scat;
+        renderDashboard();
+      });
+    });
+
+    const supplySearchInput = document.getElementById("supplySearchInput");
+    if (supplySearchInput) {
+      supplySearchInput.addEventListener("input", () => {
+        state.supplySearch = supplySearchInput.value.trim();
+        renderDashboard();
+        const fresh = document.getElementById("supplySearchInput");
+        if (fresh) {
+          fresh.focus();
+          fresh.setSelectionRange(fresh.value.length, fresh.value.length);
+        }
+      });
+    }
+
+    mainEl.querySelectorAll("[data-cost-price]").forEach((inp) => {
+      inp.addEventListener("change", async () => {
+        const sid = inp.dataset.costPrice;
+        const val = Number(inp.value);
+        if (!isFinite(val) || val < 0) return;
+        const prev = state.supplyCosts[sid] || {};
+        await persistSupplyCosts({
+          ...state.supplyCosts,
+          [sid]: { ...prev, price: Number(val.toFixed(2)) }
+        });
+        showToast("Custo do insumo atualizado e ficha técnica recalculada!");
+        renderDashboard();
+      });
+    });
+
+    mainEl.querySelectorAll("[data-cost-yield]").forEach((inp) => {
+      inp.addEventListener("change", async () => {
+        const sid = inp.dataset.costYield;
+        const val = Math.max(1, Math.round(Number(inp.value || 1)));
+        const prev = state.supplyCosts[sid] || {};
+        await persistSupplyCosts({
+          ...state.supplyCosts,
+          [sid]: { ...prev, yieldQty: val }
+        });
+        showToast("Rendimento atualizado e ficha técnica recalculada!");
+        renderDashboard();
+      });
+    });
+
+    mainEl.querySelectorAll("[data-quick-buy]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.prefillSupplyId = btn.dataset.quickBuy;
+        state.editingExpenseId = null;
+        state.expenseSubTab = "lancamentos";
+        renderDashboard();
+        document.getElementById("expenseFormCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    const resetCostsBtn = document.getElementById("resetSupplyCostsBtn");
+    if (resetCostsBtn) {
+      resetCostsBtn.addEventListener("click", async () => {
+        await persistSupplyCosts({});
+        showToast("Valores de referência restaurados!");
+        renderDashboard();
+      });
+    }
   }
 
-  // ---- Global Modal & Header Events ----
+  // ---- Eventos Globais de Modais & Header ----
   refreshBtn.addEventListener("click", () => fetchAdminData(state.pin, false).catch((e) => showToast(e.message)));
 
   lockBtn.addEventListener("click", () => {
@@ -828,6 +2777,28 @@
     document.getElementById("deleteOrderModal").classList.add("hidden");
     if (id) await deleteOrder(id);
   });
+
+  const cancelDelExpBtn = document.getElementById("cancelDeleteExpenseBtn");
+  if (cancelDelExpBtn) {
+    cancelDelExpBtn.addEventListener("click", () => {
+      pendingDeleteExpenseId = null;
+      document.getElementById("deleteExpenseModal").classList.add("hidden");
+    });
+  }
+
+  const confirmDelExpBtn = document.getElementById("confirmDeleteExpenseBtn");
+  if (confirmDelExpBtn) {
+    confirmDelExpBtn.addEventListener("click", async () => {
+      const id = pendingDeleteExpenseId;
+      pendingDeleteExpenseId = null;
+      document.getElementById("deleteExpenseModal").classList.add("hidden");
+      if (id) {
+        await removeExpense(id);
+        showToast("Despesa excluída.");
+        renderDashboard();
+      }
+    });
+  }
 
   // Boot
   updateSyncBadge();

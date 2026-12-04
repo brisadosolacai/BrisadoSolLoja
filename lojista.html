@@ -86,11 +86,24 @@
     </div>
   </div>
 
+  <!-- Modal Confirmar Exclusão de Despesa -->
+  <div class="modal-overlay hidden" id="deleteExpenseModal" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:420px;text-align:center;border-top-color:var(--danger);">
+      <h3 style="font-family:var(--font-display);font-size:1.6rem;font-weight:400;margin-bottom:10px;">Excluir Despesa?</h3>
+      <p id="deleteExpenseText" style="color:var(--text-body);font-size:0.92rem;margin-bottom:22px;"></p>
+      <div style="display:flex;justify-content:center;gap:10px;">
+        <button type="button" class="btn btn-soft" id="cancelDeleteExpenseBtn">Cancelar</button>
+        <button type="button" class="btn btn-danger-soft" id="confirmDeleteExpenseBtn" style="background:var(--danger);color:#fff;">Sim, excluir</button>
+      </div>
+    </div>
+  </div>
+
   <div class="brisa-toast" id="brisaToast" role="status" aria-live="polite"></div>
 
   <script src="js/api-config.js"></script>
   <script src="js/cloud-config.js"></script>
   <script src="js/data.js"></script>
+  <script src="js/finance-catalog.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/lojista.js"></script>
 </body>

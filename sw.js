@@ -1,15 +1,22 @@
-const CACHE_NAME = "brisa-do-sol-app-v2";
+const CACHE_NAME = "brisa-do-sol-app-v8";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
+  "./lojista.html",
   "./manifest.json",
   "./css/app.css",
   "./js/data.js",
+  "./js/finance-catalog.js",
   "./js/storage.js",
   "./js/app.js",
+  "./js/lojista.js",
   "./assets/images/icon.svg",
   "./assets/images/hero-acai-splash.jpg",
   "./assets/images/hero-acai.jpg",
+  "./assets/images/isopor-trad-200.jpg",
+  "./assets/images/isopor-trad-300.jpg",
+  "./assets/images/isopor-trad-500.jpg",
+  "./assets/images/embalagens-tamanhos.jpg",
   "./assets/images/acai-gourmet.jpg",
   "./assets/images/acai-garrafa.jpg",
   "./assets/images/milkshake.jpg",
