@@ -1,7 +1,9 @@
 /**
  * Brisa do Sol Açaí — Gerenciador de Contas (Nome + Telefone), Pedidos, Carrinho e Favoritos
- * Modo Híbrido: sincroniza com /api/* quando rodado via `node server.js`,
- * ou opera 100% em localStorage (multi-contas por telefone) em hospedagem estática.
+ * Prioridade automática de persistência:
+ *   1. Nuvem Supabase (se js/cloud-config.js tiver URL e chave preenchidas) — funciona no GitHub Pages!
+ *   2. Servidor Local Node (se iniciado via `node server.js`) — grava em data/db.json
+ *   3. Dispositivo (localStorage) — modo offline/estático sem configuração
  */
 window.BRISA_STORAGE = (function () {
   const DB_KEY = "brisa_app_local_db_v1";
@@ -9,8 +11,59 @@ window.BRISA_STORAGE = (function () {
   const CART_KEY = "brisa_app_cart_v1";
   const GUEST_FAV_KEY = "brisa_app_guest_fav_v1";
 
+  function getCloudConfig() {
+    const cfg = window.BRISA_CLOUD_CONFIG || {};
+    const url = String(cfg.supabaseUrl || "")
+      .trim()
+      .replace(/\/rest\/v1\/?$/i, "")
+      .replace(/\/+$/, "");
+    const key = String(cfg.supabaseAnonKey || "").trim();
+    if (url.startsWith("https://") && key.length > 16) {
+      return { url, key };
+    }
+    return null;
+  }
+
+  function getBackendMode() {
+    if (getCloudConfig()) return "supabase";
+    if (window.__BRISA_API__) return "local-server";
+    return "device";
+  }
+
+  async function callCloudRpc(fnName, params = {}) {
+    const cfg = getCloudConfig();
+    if (!cfg) throw new Error("Nuvem Supabase não configurada.");
+
+    const headers = {
+      "Content-Type": "application/json",
+      apikey: cfg.key
+    };
+    // Chaves JWT legadas (anon) exigem Authorization Bearer; chaves sb_publishable_ usam apenas apikey
+    if (cfg.key.startsWith("eyJ")) {
+      headers.Authorization = `Bearer ${cfg.key}`;
+    }
+
+    const res = await fetch(`${cfg.url}/rest/v1/rpc/${encodeURIComponent(fnName)}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(params)
+    });
+
+    const text = await res.text();
+    let data = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      data = {};
+    }
+
+    if (!res.ok) {
+      throw new Error(data.message || data.error || data.hint || "Erro ao comunicar com o banco em nuvem.");
+    }
+    return data;
+  }
+
   const state = {
-    apiEnabled: Boolean(window.__BRISA_API__),
     currentAccount: null,
     orders: []
   };
@@ -97,6 +150,17 @@ window.BRISA_STORAGE = (function () {
     localStorage.setItem(DB_KEY, JSON.stringify(db));
   }
 
+  function cacheAccountLocally(account, orders) {
+    if (!account || !account.phone) return;
+    const db = readLocalDb();
+    db.accounts[account.phone] = account;
+    if (Array.isArray(orders)) {
+      const others = db.orders.filter((o) => o.phone !== account.phone);
+      db.orders = [...orders, ...others];
+    }
+    writeLocalDb(db);
+  }
+
   function notify(eventName) {
     window.dispatchEvent(new CustomEvent(eventName));
   }
@@ -110,7 +174,20 @@ window.BRISA_STORAGE = (function () {
       return;
     }
 
-    if (state.apiEnabled) {
+    const mode = getBackendMode();
+
+    if (mode === "supabase") {
+      try {
+        const data = await callCloudRpc("brisa_get_account", { p_phone: savedPhone });
+        if (data && data.found && data.account) {
+          state.currentAccount = data.account;
+          state.orders = data.orders || [];
+          cacheAccountLocally(data.account, data.orders || []);
+          notify("brisa:auth-changed");
+          return;
+        }
+      } catch {}
+    } else if (mode === "local-server") {
       try {
         const res = await fetch(`/api/accounts/${encodeURIComponent(savedPhone)}`);
         if (res.ok) {
@@ -136,17 +213,6 @@ window.BRISA_STORAGE = (function () {
     notify("brisa:auth-changed");
   }
 
-  function cacheAccountLocally(account, orders) {
-    if (!account || !account.phone) return;
-    const db = readLocalDb();
-    db.accounts[account.phone] = account;
-    if (Array.isArray(orders)) {
-      const others = db.orders.filter((o) => o.phone !== account.phone);
-      db.orders = [...orders, ...others];
-    }
-    writeLocalDb(db);
-  }
-
   // ---- Account CRUD ----
   async function registerOrUpdateAccount({ name, phone, address, neighborhood, reference }) {
     const cleanPhone = normalizePhone(phone);
@@ -160,8 +226,33 @@ window.BRISA_STORAGE = (function () {
     }
 
     const guestFavs = getGuestFavorites();
+    const favsToSend =
+      state.currentAccount?.phone === cleanPhone
+        ? state.currentAccount.favorites
+        : guestFavs.length
+        ? guestFavs
+        : null;
 
-    if (state.apiEnabled) {
+    const mode = getBackendMode();
+
+    if (mode === "supabase") {
+      const data = await callCloudRpc("brisa_register_account", {
+        p_phone: cleanPhone,
+        p_name: cleanName,
+        p_address: address !== undefined ? String(address || "").trim() : null,
+        p_neighborhood: neighborhood !== undefined ? String(neighborhood || "").trim() : null,
+        p_reference: reference !== undefined ? String(reference || "").trim() : null,
+        p_favorites: favsToSend
+      });
+      state.currentAccount = data.account;
+      state.orders = data.orders || [];
+      localStorage.setItem(SESSION_KEY, cleanPhone);
+      cacheAccountLocally(data.account, data.orders || []);
+      notify("brisa:auth-changed");
+      return data;
+    }
+
+    if (mode === "local-server") {
       const res = await fetch("/api/accounts/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -171,7 +262,7 @@ window.BRISA_STORAGE = (function () {
           address,
           neighborhood,
           reference,
-          favorites: state.currentAccount?.phone === cleanPhone ? state.currentAccount.favorites : guestFavs.length ? guestFavs : undefined
+          favorites: favsToSend || undefined
         })
       });
       const data = await res.json();
@@ -216,7 +307,22 @@ window.BRISA_STORAGE = (function () {
       throw new Error("Digite o telefone cadastrado com DDD (10 ou 11 dígitos).");
     }
 
-    if (state.apiEnabled) {
+    const mode = getBackendMode();
+
+    if (mode === "supabase") {
+      const data = await callCloudRpc("brisa_get_account", { p_phone: cleanPhone });
+      if (!data || !data.found || !data.account) {
+        throw new Error(data?.error || "Nenhuma conta encontrada com este telefone. Use 'Criar Conta'!");
+      }
+      state.currentAccount = data.account;
+      state.orders = data.orders || [];
+      localStorage.setItem(SESSION_KEY, cleanPhone);
+      cacheAccountLocally(data.account, data.orders || []);
+      notify("brisa:auth-changed");
+      return data;
+    }
+
+    if (mode === "local-server") {
       const res = await fetch(`/api/accounts/${encodeURIComponent(cleanPhone)}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Nenhuma conta encontrada com este telefone.");
@@ -257,7 +363,7 @@ window.BRISA_STORAGE = (function () {
   }
 
   function isApiEnabled() {
-    return state.apiEnabled;
+    return getBackendMode() !== "device";
   }
 
   // ---- Orders CRUD ----
@@ -274,8 +380,35 @@ window.BRISA_STORAGE = (function () {
     }
 
     const { subtotal } = getCartTotals();
+    const mode = getBackendMode();
 
-    if (state.apiEnabled) {
+    if (mode === "supabase") {
+      const data = await callCloudRpc("brisa_create_order", {
+        p_phone: cleanPhone,
+        p_customer_name: cleanName,
+        p_mode: payload.mode === "retirada" ? "retirada" : "delivery",
+        p_address: payload.address || "",
+        p_neighborhood: payload.neighborhood || "",
+        p_reference: payload.reference || "",
+        p_payment: payload.payment || "Pix",
+        p_change_for: payload.changeFor || "",
+        p_notes: payload.notes || "",
+        p_save_address: Boolean(payload.saveAddress),
+        p_items: cart,
+        p_subtotal: subtotal
+      });
+
+      state.currentAccount = data.account;
+      state.orders = data.orders || [];
+      localStorage.setItem(SESSION_KEY, cleanPhone);
+      cacheAccountLocally(data.account, data.orders || []);
+      clearCart(true);
+      notify("brisa:auth-changed");
+      notify("brisa:orders-changed");
+      return data.order;
+    }
+
+    if (mode === "local-server") {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -353,7 +486,23 @@ window.BRISA_STORAGE = (function () {
   }
 
   async function updateOrderStatus(orderId, status) {
-    if (state.apiEnabled) {
+    const mode = getBackendMode();
+
+    if (mode === "supabase" && state.currentAccount) {
+      try {
+        const res = await callCloudRpc("brisa_customer_mark_received", {
+          p_phone: state.currentAccount.phone,
+          p_order_id: orderId
+        });
+        if (res && res.ok) {
+          const idx = state.orders.findIndex((o) => o.id === orderId);
+          if (idx !== -1) state.orders[idx].status = "concluido";
+          cacheAccountLocally(state.currentAccount, state.orders);
+          notify("brisa:orders-changed");
+          return;
+        }
+      } catch {}
+    } else if (mode === "local-server") {
       try {
         const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
           method: "PATCH",
@@ -438,7 +587,14 @@ window.BRISA_STORAGE = (function () {
         db.accounts[state.currentAccount.phone].favorites = next;
         writeLocalDb(db);
       }
-      if (state.apiEnabled) {
+
+      const mode = getBackendMode();
+      if (mode === "supabase") {
+        callCloudRpc("brisa_update_favorites", {
+          p_phone: state.currentAccount.phone,
+          p_favorites: next
+        }).catch(() => {});
+      } else if (mode === "local-server") {
         fetch("/api/accounts/favorites", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -580,6 +736,8 @@ window.BRISA_STORAGE = (function () {
     firstName,
     formatDateTime,
     formatDateShort,
+    getBackendMode,
+    callCloudRpc,
     initSession,
     registerOrUpdateAccount,
     loginByPhone,

@@ -1738,8 +1738,14 @@
               <p class="profile-phone">${S.escapeHtml(S.formatPhone(account.phone))}</p>
               <p class="profile-since">Cliente desde ${S.escapeHtml(S.formatDateShort(account.createdAt))}</p>
 
-              <div class="sync-badge ${S.isApiEnabled() ? "" : "local"}">
-                ${S.isApiEnabled() ? "● Sincronizado com servidor local" : "● Salvo neste dispositivo"}
+              <div class="sync-badge ${S.getBackendMode() !== "device" ? "" : "local"}">
+                ${
+                  S.getBackendMode() === "supabase"
+                    ? "● Sincronizado na Nuvem (Supabase)"
+                    : S.getBackendMode() === "local-server"
+                    ? "● Sincronizado com servidor local"
+                    : "● Salvo neste dispositivo"
+                }
               </div>
 
               <div style="display:flex;flex-direction:column;gap:10px;">

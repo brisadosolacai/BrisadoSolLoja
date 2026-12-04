@@ -49,7 +49,11 @@
   }
 
   function updateSyncBadge() {
-    if (S.isApiEnabled()) {
+    const mode = S.getBackendMode();
+    if (mode === "supabase") {
+      syncBadge.className = "sync-badge";
+      syncBadge.textContent = "● Nuvem Supabase (Online)";
+    } else if (mode === "local-server") {
       syncBadge.className = "sync-badge";
       syncBadge.textContent = "● Servidor Local (db.json)";
     } else {
@@ -81,8 +85,19 @@
 
   async function fetchAdminData(pinToTry, silent) {
     const pin = String(pinToTry !== undefined ? pinToTry : state.pin).trim();
+    const mode = S.getBackendMode();
 
-    if (S.isApiEnabled()) {
+    if (mode === "supabase") {
+      const data = await S.callCloudRpc("brisa_admin_overview", { p_pin: pin });
+      if (!data || !data.authorized) {
+        throw new Error(data?.error || "PIN do lojista incorreto.");
+      }
+      state.pin = pin;
+      state.unlocked = true;
+      state.orders = Array.isArray(data.orders) ? data.orders : [];
+      state.accounts = Array.isArray(data.accounts) ? data.accounts : [];
+      sessionStorage.setItem(SESSION_PIN_KEY, pin);
+    } else if (mode === "local-server") {
       const res = await fetch(`/api/admin/overview?pin=${encodeURIComponent(pin)}`);
       const data = await res.json();
       if (!res.ok) {
@@ -114,7 +129,24 @@
   }
 
   async function setOrderStatus(orderId, newStatus) {
-    if (S.isApiEnabled()) {
+    const mode = S.getBackendMode();
+
+    if (mode === "supabase") {
+      try {
+        const res = await S.callCloudRpc("brisa_admin_update_order_status", {
+          p_pin: state.pin,
+          p_order_id: orderId,
+          p_status: newStatus
+        });
+        if (!res || !res.ok) {
+          showToast(res?.error || "Erro ao atualizar status na nuvem.");
+          return;
+        }
+      } catch (err) {
+        showToast(err.message || "Erro ao atualizar status.");
+        return;
+      }
+    } else if (mode === "local-server") {
       const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -142,7 +174,23 @@
   }
 
   async function deleteOrder(orderId) {
-    if (S.isApiEnabled()) {
+    const mode = S.getBackendMode();
+
+    if (mode === "supabase") {
+      try {
+        const res = await S.callCloudRpc("brisa_admin_delete_order", {
+          p_pin: state.pin,
+          p_order_id: orderId
+        });
+        if (!res || !res.ok) {
+          showToast(res?.error || "Erro ao excluir pedido.");
+          return;
+        }
+      } catch (err) {
+        showToast(err.message || "Erro ao excluir pedido.");
+        return;
+      }
+    } else if (mode === "local-server") {
       const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" });
       if (!res.ok) {
         showToast("Erro ao excluir pedido.");
@@ -725,7 +773,24 @@
       return;
     }
 
-    if (S.isApiEnabled()) {
+    const mode = S.getBackendMode();
+    if (mode === "supabase") {
+      try {
+        const res = await S.callCloudRpc("brisa_admin_change_pin", {
+          p_current_pin: cur,
+          p_new_pin: next
+        });
+        if (!res || !res.ok) {
+          errEl.textContent = res?.error || "Não foi possível alterar o PIN.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+      } catch (err) {
+        errEl.textContent = err.message || "Erro ao alterar o PIN na nuvem.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+    } else if (mode === "local-server") {
       const res = await fetch("/api/admin/pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -1,30 +1,28 @@
-# Brisa do Sol Açaí — Aplicativo Web (PWA) com Conta e Histórico de Pedidos
+# Brisa do Sol Açaí — Aplicativo Web (PWA) + Painel do Lojista + Nuvem Gratuita
 
-Aplicativo web (Single Page Application + PWA instalável) criado em pasta separada (`app-brisa-do-sol-acai`), mantendo o visual limpo em fundo branco da **Brisa do Sol Açaí** (*Sabor que vem da Praia*) e adicionando **conta rápida por nome e telefone** com **registro completo de pedidos**.
+Aplicativo web completo (SPA + PWA instalável) com **conta rápida por nome e telefone**, **histórico de pedidos**, **Painel do Lojista** e suporte pronto para **banco em nuvem gratuito (Supabase)** — funcionando inclusive hospedado gratuitamente no **GitHub Pages**.
 
-## Principais Recursos
-- **Cadastro & Login Rápido (Nome + Telefone):** sem senhas — o cliente cadastra nome, telefone/WhatsApp e endereço padrão opcional; ao entrar novamente com o telefone, recupera todo o perfil, favoritos e histórico de pedidos.
-- **Registro de Pedidos (`#pedidos`):** cada pedido finalizado no carrinho gera um código único (`#BS-1001`, `#BS-1002`...), salva todos os itens personalizados, acréscimos (`R$ 2,00`), data/hora, modalidade (**Delivery** ou **Retirada**) e pagamento, permitindo:
-  - **Pedir Novamente** em 1 clique;
-  - **Abrir Comprovante / Reenviar no WhatsApp** `(84) 99452-7534`;
-  - **Marcar como Recebido** e filtrar entre pedidos em andamento e concluídos.
-- **Navegação de Aplicativo:** barra superior limpa no desktop e **barra de abas inferior fixa** no celular (`Início`, `Cardápio`, `Montar`, `Pedidos`, `Conta`), além de `manifest.json` e `sw.js` para instalar na tela inicial (PWA).
-- **Cardápio Completo:** Açaí Tradicional (200/300/500 ml), Açaí Gourmet (200/300/500 ml), Açaí na Garrafa 400 ml, Milk Shake 400 ml e **Linha Premium — Copo Trufado 400 ml** (5 sabores).
-- **Painel Simples do Lojista (`lojista.html`):**
-  - Protegido por **PIN** (padrão inicial: `1234`, alterável dentro do painel).
-  - Indicadores rápidos: **Pedidos Hoje**, **Em Aberto / Preparo**, **Faturamento Total** e **Clientes Cadastrados**.
-  - Controle de status em 1 clique (**Recebido** → **Em Preparo** → **Pronto / Saiu p/ Entrega** → **Concluído** / **Cancelado**), refletido automaticamente na tela *Meus Pedidos* do cliente.
-  - Botão **Avisar Cliente no WhatsApp** (mensagem pronta conforme o status atual), **Imprimir Comanda**, filtro por status/cliente, **Exportar CSV** e atualização automática a cada 15 segundos.
+## Como Ativar o Banco em Nuvem Gratuito (Supabase — 3 minutos)
+Com o Supabase conectado, todos os clientes que fizerem pedidos pelo celular sincronizam automaticamente com o seu **Painel do Lojista** (`lojista.html`), mesmo usando hospedagem estática gratuita (GitHub Pages, Netlify ou Vercel):
 
-## Como Usar
-### 1. Modo Estático (GitHub Pages ou abrir direto)
-Basta abrir `index.html` no navegador ou publicar a pasta `app-brisa-do-sol-acai` no GitHub Pages. Contas e pedidos ficam salvos automaticamente no navegador do usuário (`localStorage`), suportando múltiplas contas por telefone.
+1. **Crie um projeto grátis:** acesse [supabase.com](https://supabase.com), entre com sua conta (GitHub ou Google) e clique em **New Project** (plano **Free**, sem cartão de crédito).
+2. **Crie as tabelas e funções seguras:** no menu lateral do projeto, abra **SQL Editor → New query**, copie todo o conteúdo de **`supabase/schema.sql`**, cole lá e clique em **Run**.
+   - As tabelas `accounts`, `orders` e `store_settings` são criadas com **Row Level Security (RLS)** ativado e validação de PIN no servidor.
+3. **Conecte o aplicativo:** vá em **Project Settings → API** (ou **Data API**), copie a **Project URL** e a chave pública (**`anon`** ou **`publishable`**) e cole em **`js/cloud-config.js`**:
+   ```js
+   window.BRISA_CLOUD_CONFIG = {
+     supabaseUrl: "https://SEU-PROJETO.supabase.co",
+     supabaseAnonKey: "SUA-CHAVE-PUBLICA-AQUI"
+   };
+   ```
+4. Pronto! Ao abrir o site ou o **Painel do Lojista** (`lojista.html`, PIN inicial `1234`), o selo mudará automaticamente para **`● Nuvem Supabase (Online)`**.
 
-### 2. Modo Servidor Local (Banco JSON compartilhado em `data/db.json`)
-Para salvar todas as contas e pedidos em arquivo real no servidor (`data/db.json`) e acompanhar todos os clientes pelo Painel do Lojista:
-```bash
-cd app-brisa-do-sol-acai
-node server.js
-```
-- **App do Cliente:** `http://127.0.0.1:4180`
-- **Painel do Lojista:** `http://127.0.0.1:4180/lojista.html` (PIN padrão: `1234`)
+---
+
+## Outros Modos de Uso (automáticos quando a nuvem ainda não está preenchida)
+- **Servidor Local (`node server.js`):** roda em `http://127.0.0.1:4180` (App) e `http://127.0.0.1:4180/lojista.html` (Painel), salvando tudo em `data/db.json`.
+- **Modo Dispositivo (`localStorage`):** funciona abrindo `index.html` diretamente sem servidor, salvando no navegador local.
+
+## Acesso ao Painel do Lojista
+- Pelo rodapé do site (**Painel do Lojista**) ou direto pela URL `/lojista.html`.
+- **PIN inicial:** `1234` (altere pelo botão **🔑 PIN** dentro do painel assim que conectar à nuvem!).

@@ -1,0 +1,495 @@
+-- ============================================================================
+-- Brisa do Sol Açaí — Banco de Dados em Nuvem (Supabase / PostgreSQL)
+-- Instruções:
+--   1. Crie um projeto gratuito em https://supabase.com
+--   2. Abra o menu "SQL Editor" -> "New query"
+--   3. Cole todo este arquivo e clique em "Run"
+--   4. Copie a "Project URL" e a "Publishable / anon key" para js/cloud-config.js
+-- ============================================================================
+
+-- Sequência automática para códigos de pedido (#BS-1001, #BS-1002...)
+create sequence if not exists public.brisa_order_seq start with 1001 increment by 1;
+
+-- 1. Configurações da loja (PIN do lojista)
+create table if not exists public.store_settings (
+  id integer primary key default 1 check (id = 1),
+  admin_pin text not null default '1234',
+  updated_at timestamptz not null default now()
+);
+
+insert into public.store_settings (id, admin_pin)
+values (1, '1234')
+on conflict (id) do nothing;
+
+-- 2. Contas dos clientes (identificadas pelo telefone)
+create table if not exists public.accounts (
+  phone text primary key,
+  name text not null,
+  address text not null default '',
+  neighborhood text not null default '',
+  reference text not null default '',
+  favorites jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 3. Pedidos registrados
+create table if not exists public.orders (
+  id text primary key,
+  phone text not null references public.accounts(phone) on update cascade,
+  customer_name text not null,
+  mode text not null default 'delivery' check (mode in ('delivery', 'retirada')),
+  address text not null default '',
+  neighborhood text not null default '',
+  reference text not null default '',
+  payment text not null default 'Pix',
+  change_for text not null default '',
+  notes text not null default '',
+  items jsonb not null default '[]'::jsonb,
+  subtotal numeric(10, 2) not null default 0,
+  status text not null default 'enviado' check (status in ('enviado', 'preparando', 'saiu', 'concluido', 'cancelado')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_brisa_orders_phone_created on public.orders (phone, created_at desc);
+create index if not exists idx_brisa_orders_created on public.orders (created_at desc);
+
+-- ============================================================================
+-- Segurança: Row Level Security (RLS) ativado em todas as tabelas.
+-- Nenhuma leitura ou escrita direta é exposta ao público (anon);
+-- todo acesso passa exclusivamente pelas funções RPC validadas abaixo.
+-- ============================================================================
+alter table public.store_settings enable row level security;
+alter table public.accounts enable row level security;
+alter table public.orders enable row level security;
+
+-- Helpers internos de serialização JSON
+create or replace function public._brisa_account_json(a public.accounts)
+returns jsonb
+language sql
+immutable
+as $$
+  select jsonb_build_object(
+    'phone', a.phone,
+    'name', a.name,
+    'address', a.address,
+    'neighborhood', a.neighborhood,
+    'reference', a.reference,
+    'favorites', coalesce(a.favorites, '[]'::jsonb),
+    'createdAt', a.created_at,
+    'updatedAt', a.updated_at
+  );
+$$;
+
+create or replace function public._brisa_order_json(o public.orders)
+returns jsonb
+language sql
+immutable
+as $$
+  select jsonb_build_object(
+    'id', o.id,
+    'phone', o.phone,
+    'customerName', o.customer_name,
+    'mode', o.mode,
+    'address', o.address,
+    'neighborhood', o.neighborhood,
+    'reference', o.reference,
+    'payment', o.payment,
+    'changeFor', o.change_for,
+    'notes', o.notes,
+    'items', coalesce(o.items, '[]'::jsonb),
+    'subtotal', (o.subtotal)::float8,
+    'status', o.status,
+    'createdAt', o.created_at,
+    'updatedAt', o.updated_at
+  );
+$$;
+
+-- ============================================================================
+-- RPC 1: Cadastrar ou atualizar conta do cliente por telefone
+-- ============================================================================
+create or replace function public.brisa_register_account(
+  p_phone text,
+  p_name text,
+  p_address text default null,
+  p_neighborhood text default null,
+  p_reference text default null,
+  p_favorites jsonb default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text := left(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 11);
+  v_name text := btrim(coalesce(p_name, ''));
+  v_existing public.accounts;
+  v_acc public.accounts;
+  v_is_existing boolean := false;
+  v_orders jsonb;
+begin
+  if char_length(v_name) < 2 then
+    raise exception 'Informe seu nome completo (pelo menos 2 letras).';
+  end if;
+  if char_length(v_phone) < 10 then
+    raise exception 'Informe um número de telefone válido com DDD (10 ou 11 dígitos).';
+  end if;
+
+  select * into v_existing from public.accounts where phone = v_phone;
+  v_is_existing := found;
+
+  insert into public.accounts (phone, name, address, neighborhood, reference, favorites, created_at, updated_at)
+  values (
+    v_phone,
+    v_name,
+    coalesce(btrim(p_address), ''),
+    coalesce(btrim(p_neighborhood), ''),
+    coalesce(btrim(p_reference), ''),
+    coalesce(p_favorites, '[]'::jsonb),
+    now(),
+    now()
+  )
+  on conflict (phone) do update set
+    name = excluded.name,
+    address = case when p_address is not null then btrim(p_address) else public.accounts.address end,
+    neighborhood = case when p_neighborhood is not null then btrim(p_neighborhood) else public.accounts.neighborhood end,
+    reference = case when p_reference is not null then btrim(p_reference) else public.accounts.reference end,
+    favorites = case when p_favorites is not null then p_favorites else public.accounts.favorites end,
+    updated_at = now()
+  returning * into v_acc;
+
+  select coalesce(jsonb_agg(public._brisa_order_json(o) order by o.created_at desc), '[]'::jsonb)
+  into v_orders
+  from public.orders o
+  where o.phone = v_phone;
+
+  return jsonb_build_object(
+    'account', public._brisa_account_json(v_acc),
+    'orders', v_orders,
+    'isExisting', v_is_existing
+  );
+end;
+$$;
+
+-- ============================================================================
+-- RPC 2: Consultar conta e pedidos de um telefone específico
+-- ============================================================================
+create or replace function public.brisa_get_account(p_phone text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text := left(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 11);
+  v_acc public.accounts;
+  v_orders jsonb;
+begin
+  if char_length(v_phone) < 10 then
+    return jsonb_build_object('found', false, 'error', 'Telefone inválido.');
+  end if;
+
+  select * into v_acc from public.accounts where phone = v_phone;
+  if not found then
+    return jsonb_build_object('found', false, 'error', 'Nenhuma conta encontrada com este telefone.');
+  end if;
+
+  select coalesce(jsonb_agg(public._brisa_order_json(o) order by o.created_at desc), '[]'::jsonb)
+  into v_orders
+  from public.orders o
+  where o.phone = v_phone;
+
+  return jsonb_build_object(
+    'found', true,
+    'account', public._brisa_account_json(v_acc),
+    'orders', v_orders
+  );
+end;
+$$;
+
+-- ============================================================================
+-- RPC 3: Salvar favoritos da conta
+-- ============================================================================
+create or replace function public.brisa_update_favorites(p_phone text, p_favorites jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text := left(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 11);
+begin
+  update public.accounts
+  set favorites = coalesce(p_favorites, '[]'::jsonb),
+      updated_at = now()
+  where phone = v_phone;
+
+  return jsonb_build_object('ok', true, 'favorites', coalesce(p_favorites, '[]'::jsonb));
+end;
+$$;
+
+-- ============================================================================
+-- RPC 4: Registrar novo pedido vinculado à conta do cliente
+-- ============================================================================
+create or replace function public.brisa_create_order(
+  p_phone text,
+  p_customer_name text,
+  p_mode text,
+  p_address text,
+  p_neighborhood text,
+  p_reference text,
+  p_payment text,
+  p_change_for text,
+  p_notes text,
+  p_save_address boolean,
+  p_items jsonb,
+  p_subtotal numeric
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text := left(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 11);
+  v_name text := btrim(coalesce(p_customer_name, ''));
+  v_mode text := case when p_mode = 'retirada' then 'retirada' else 'delivery' end;
+  v_order_id text;
+  v_acc public.accounts;
+  v_order public.orders;
+  v_orders jsonb;
+begin
+  if char_length(v_name) < 2 then
+    raise exception 'Informe seu nome para registrar o pedido.';
+  end if;
+  if char_length(v_phone) < 10 then
+    raise exception 'Informe seu telefone com DDD para vincular à conta.';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'Seu carrinho está vazio.';
+  end if;
+
+  insert into public.accounts (phone, name, address, neighborhood, reference, created_at, updated_at)
+  values (
+    v_phone,
+    v_name,
+    case when p_save_address then btrim(coalesce(p_address, '')) else '' end,
+    case when p_save_address then btrim(coalesce(p_neighborhood, '')) else '' end,
+    case when p_save_address then btrim(coalesce(p_reference, '')) else '' end,
+    now(),
+    now()
+  )
+  on conflict (phone) do update set
+    name = excluded.name,
+    address = case when p_save_address and btrim(coalesce(p_address, '')) <> '' then btrim(p_address) else public.accounts.address end,
+    neighborhood = case when p_save_address and btrim(coalesce(p_neighborhood, '')) <> '' then btrim(p_neighborhood) else public.accounts.neighborhood end,
+    reference = case when p_save_address and btrim(coalesce(p_reference, '')) <> '' then btrim(p_reference) else public.accounts.reference end,
+    updated_at = now()
+  returning * into v_acc;
+
+  v_order_id := 'BS-' || nextval('public.brisa_order_seq')::text;
+
+  insert into public.orders (
+    id, phone, customer_name, mode, address, neighborhood, reference,
+    payment, change_for, notes, items, subtotal, status, created_at, updated_at
+  )
+  values (
+    v_order_id,
+    v_phone,
+    v_name,
+    v_mode,
+    btrim(coalesce(p_address, '')),
+    btrim(coalesce(p_neighborhood, '')),
+    btrim(coalesce(p_reference, '')),
+    coalesce(nullif(btrim(p_payment), ''), 'Pix'),
+    btrim(coalesce(p_change_for, '')),
+    btrim(coalesce(p_notes, '')),
+    p_items,
+    coalesce(p_subtotal, 0),
+    'enviado',
+    now(),
+    now()
+  )
+  returning * into v_order;
+
+  select coalesce(jsonb_agg(public._brisa_order_json(o) order by o.created_at desc), '[]'::jsonb)
+  into v_orders
+  from public.orders o
+  where o.phone = v_phone;
+
+  return jsonb_build_object(
+    'order', public._brisa_order_json(v_order),
+    'account', public._brisa_account_json(v_acc),
+    'orders', v_orders
+  );
+end;
+$$;
+
+-- ============================================================================
+-- RPC 5: Cliente marca seu próprio pedido como concluído (recebido)
+-- ============================================================================
+create or replace function public.brisa_customer_mark_received(p_phone text, p_order_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text := left(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 11);
+  v_order public.orders;
+begin
+  update public.orders
+  set status = 'concluido',
+      updated_at = now()
+  where id = p_order_id
+    and phone = v_phone
+    and status <> 'cancelado'
+  returning * into v_order;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Pedido não encontrado.');
+  end if;
+
+  return jsonb_build_object('ok', true, 'order', public._brisa_order_json(v_order));
+end;
+$$;
+
+-- ============================================================================
+-- RPC 6 (Lojista): Listar todos os pedidos e clientes (valida PIN no servidor)
+-- ============================================================================
+create or replace function public.brisa_admin_overview(p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pin text;
+  v_orders jsonb;
+  v_accounts jsonb;
+begin
+  select admin_pin into v_pin from public.store_settings where id = 1;
+  if coalesce(p_pin, '') <> coalesce(v_pin, '1234') then
+    return jsonb_build_object('authorized', false, 'error', 'PIN do lojista incorreto.');
+  end if;
+
+  select coalesce(jsonb_agg(public._brisa_order_json(o) order by o.created_at desc), '[]'::jsonb)
+  into v_orders
+  from public.orders o;
+
+  select coalesce(jsonb_agg(public._brisa_account_json(a) order by a.created_at desc), '[]'::jsonb)
+  into v_accounts
+  from public.accounts a;
+
+  return jsonb_build_object(
+    'authorized', true,
+    'orders', v_orders,
+    'accounts', v_accounts
+  );
+end;
+$$;
+
+-- ============================================================================
+-- RPC 7 (Lojista): Atualizar status do pedido (valida PIN)
+-- ============================================================================
+create or replace function public.brisa_admin_update_order_status(
+  p_pin text,
+  p_order_id text,
+  p_status text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pin text;
+  v_order public.orders;
+begin
+  select admin_pin into v_pin from public.store_settings where id = 1;
+  if coalesce(p_pin, '') <> coalesce(v_pin, '1234') then
+    return jsonb_build_object('ok', false, 'error', 'PIN do lojista incorreto.');
+  end if;
+
+  if p_status not in ('enviado', 'preparando', 'saiu', 'concluido', 'cancelado') then
+    return jsonb_build_object('ok', false, 'error', 'Status inválido.');
+  end if;
+
+  update public.orders
+  set status = p_status,
+      updated_at = now()
+  where id = p_order_id
+  returning * into v_order;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Pedido não encontrado.');
+  end if;
+
+  return jsonb_build_object('ok', true, 'order', public._brisa_order_json(v_order));
+end;
+$$;
+
+-- ============================================================================
+-- RPC 8 (Lojista): Excluir pedido (valida PIN)
+-- ============================================================================
+create or replace function public.brisa_admin_delete_order(p_pin text, p_order_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pin text;
+begin
+  select admin_pin into v_pin from public.store_settings where id = 1;
+  if coalesce(p_pin, '') <> coalesce(v_pin, '1234') then
+    return jsonb_build_object('ok', false, 'error', 'PIN do lojista incorreto.');
+  end if;
+
+  delete from public.orders where id = p_order_id;
+  return jsonb_build_object('ok', true, 'id', p_order_id);
+end;
+$$;
+
+-- ============================================================================
+-- RPC 9 (Lojista): Alterar PIN do painel
+-- ============================================================================
+create or replace function public.brisa_admin_change_pin(p_current_pin text, p_new_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pin text;
+  v_next text := btrim(coalesce(p_new_pin, ''));
+begin
+  select admin_pin into v_pin from public.store_settings where id = 1;
+  if coalesce(p_current_pin, '') <> coalesce(v_pin, '1234') then
+    return jsonb_build_object('ok', false, 'error', 'PIN atual incorreto.');
+  end if;
+  if char_length(v_next) < 4 or char_length(v_next) > 12 then
+    return jsonb_build_object('ok', false, 'error', 'O novo PIN deve ter entre 4 e 12 caracteres.');
+  end if;
+
+  update public.store_settings
+  set admin_pin = v_next,
+      updated_at = now()
+  where id = 1;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Permissões de execução para o cliente público (anon) do aplicativo web
+grant execute on function public.brisa_register_account(text, text, text, text, text, jsonb) to anon, authenticated;
+grant execute on function public.brisa_get_account(text) to anon, authenticated;
+grant execute on function public.brisa_update_favorites(text, jsonb) to anon, authenticated;
+grant execute on function public.brisa_create_order(text, text, text, text, text, text, text, text, text, boolean, jsonb, numeric) to anon, authenticated;
+grant execute on function public.brisa_customer_mark_received(text, text) to anon, authenticated;
+grant execute on function public.brisa_admin_overview(text) to anon, authenticated;
+grant execute on function public.brisa_admin_update_order_status(text, text, text) to anon, authenticated;
+grant execute on function public.brisa_admin_delete_order(text, text) to anon, authenticated;
+grant execute on function public.brisa_admin_change_pin(text, text) to anon, authenticated;

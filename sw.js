@@ -1,4 +1,4 @@
-const CACHE_NAME = "brisa-do-sol-app-v1";
+const CACHE_NAME = "brisa-do-sol-app-v2";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
@@ -38,7 +38,13 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.pathname.startsWith("/api/") || url.pathname.endsWith("/api-config.js")) {
+  if (
+    event.request.method !== "GET" ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.endsWith("/api-config.js") ||
+    url.pathname.endsWith("/cloud-config.js")
+  ) {
     return;
   }
   event.respondWith(
