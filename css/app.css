@@ -3268,6 +3268,489 @@ p {
   color: #dc2626;
 }
 
+/* ==========================================================================
+   Central de Alertas Chamativos no Celular (Modo Plantão & Tela Piscante)
+   ========================================================================== */
+.alerts-active-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.alert-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff176;
+  box-shadow: 0 0 0 0 rgba(255, 241, 118, 0.9);
+  animation: liveDotPulse 1.5s infinite;
+}
+
+@keyframes liveDotPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 241, 118, 0.85);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(255, 241, 118, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 241, 118, 0);
+  }
+}
+
+.alert-activation-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #fff1f7 0%, #f7efff 100%);
+  border: 2px solid rgba(248, 61, 142, 0.35);
+  box-shadow: 0 12px 28px rgba(248, 61, 142, 0.12);
+}
+
+.alert-strip-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.alert-strip-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--pink), var(--purple));
+  color: #ffffff;
+  font-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  animation: bellRingShake 2.2s infinite;
+}
+
+.alert-strip-left strong {
+  display: block;
+  font-size: 0.98rem;
+  color: var(--purple);
+  margin-bottom: 2px;
+}
+
+.alert-strip-left p {
+  font-size: 0.85rem;
+  color: var(--text-body);
+  line-height: 1.4;
+}
+
+.alert-strip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Tela Cheia Piscante — Novo Pedido Chegou! */
+.urgent-order-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  background: radial-gradient(circle at center, rgba(248, 61, 142, 0.92) 0%, rgba(104, 50, 146, 0.96) 100%);
+  animation: urgentBackdropPulse 1.3s ease-in-out infinite alternate;
+}
+
+.urgent-order-overlay.hidden {
+  display: none;
+}
+
+@keyframes urgentBackdropPulse {
+  0% {
+    background-color: rgba(104, 50, 146, 0.95);
+    box-shadow: inset 0 0 40px rgba(251, 171, 42, 0.35);
+  }
+  100% {
+    background-color: rgba(248, 61, 142, 0.96);
+    box-shadow: inset 0 0 90px rgba(251, 171, 42, 0.72);
+  }
+}
+
+@keyframes bellRingShake {
+  0%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  10% {
+    transform: rotate(16deg) scale(1.08);
+  }
+  20% {
+    transform: rotate(-16deg) scale(1.08);
+  }
+  30% {
+    transform: rotate(12deg) scale(1.06);
+  }
+  40% {
+    transform: rotate(-10deg) scale(1.04);
+  }
+  50% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+.urgent-order-card {
+  width: 100%;
+  max-width: 480px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 28px;
+  padding: 24px 22px;
+  border: 4px solid #fbab2a;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42), 0 0 0 6px rgba(251, 171, 42, 0.35);
+  animation: urgentCardBeat 1.3s ease-in-out infinite;
+}
+
+@keyframes urgentCardBeat {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42), 0 0 0 4px rgba(251, 171, 42, 0.35);
+  }
+  50% {
+    transform: scale(1.012);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.48), 0 0 0 12px rgba(251, 171, 42, 0.55);
+  }
+}
+
+.urgent-order-head {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.urgent-bell-wrap {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--pink), var(--purple));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 12px 28px rgba(248, 61, 142, 0.38);
+}
+
+.urgent-bell-icon {
+  font-size: 2.1rem;
+  display: inline-block;
+  animation: bellRingShake 0.95s infinite;
+}
+
+.urgent-head-badge {
+  display: inline-block;
+  padding: 5px 14px;
+  border-radius: var(--radius-pill);
+  background: #fff0f6;
+  color: var(--pink);
+  border: 1.5px solid rgba(248, 61, 142, 0.35);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  margin-bottom: 8px;
+}
+
+.urgent-order-head h2 {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 400;
+  color: var(--text-dark);
+  line-height: 1.1;
+}
+
+.urgent-queue-pill {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--gold-soft);
+  color: #9a5800;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.urgent-price-banner {
+  background: linear-gradient(135deg, #683292 0%, #f83d8e 100%);
+  color: #ffffff;
+  border-radius: 18px;
+  padding: 14px 18px;
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.urgent-price-banner span {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  opacity: 0.9;
+  letter-spacing: 0.06em;
+}
+
+.urgent-price-banner strong {
+  display: block;
+  font-size: 2.1rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.urgent-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.urgent-meta-grid > div {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+}
+
+.urgent-meta-grid small {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.urgent-meta-grid strong {
+  font-size: 0.9rem;
+  color: var(--text-dark);
+}
+
+.urgent-address-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--purple-soft);
+  color: var(--purple);
+  font-size: 0.86rem;
+  margin-bottom: 12px;
+}
+
+.urgent-items-box {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1.5px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.urgent-item-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.88rem;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.urgent-item-line:last-child {
+  border-bottom: none;
+}
+
+.urgent-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.urgent-main-btn {
+  padding: 16px 20px;
+  font-size: 1rem;
+  font-weight: 800;
+  box-shadow: 0 12px 26px rgba(31, 168, 92, 0.34);
+}
+
+/* Modal Central de Configurações de Alerta */
+.alert-settings-modal-card {
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-top-color: var(--pink);
+}
+
+.alert-settings-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.alert-setting-box {
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+}
+
+.alert-setting-box.ntfy-box {
+  background: #faf5ff;
+  border-color: rgba(104, 50, 146, 0.25);
+}
+
+.alert-box-head {
+  margin-bottom: 12px;
+}
+
+.alert-box-head h4 {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--purple);
+  margin-bottom: 4px;
+}
+
+.alert-box-head p {
+  font-size: 0.85rem;
+  color: var(--text-body);
+  line-height: 1.45;
+}
+
+.alert-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.alert-toggle-row strong {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--text-dark);
+}
+
+.alert-toggle-row small {
+  display: block;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+
+.alert-toggle-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--pink);
+  flex-shrink: 0;
+}
+
+.alert-sound-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.alert-notif-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+}
+
+.alert-status-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.alert-status-pill.ok {
+  background: #e9f9ef;
+  color: #15803d;
+}
+
+.alert-status-pill.warn {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.alert-status-pill.err {
+  background: #feecec;
+  color: #dc2626;
+}
+
+.ntfy-steps-list {
+  margin: 0 0 12px 18px;
+  font-size: 0.85rem;
+  color: var(--text-body);
+  line-height: 1.5;
+}
+
+.ntfy-steps-list li {
+  margin-bottom: 4px;
+}
+
+.ntfy-topic-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1.5px dashed var(--purple);
+}
+
+.ntfy-topic-box small {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.ntfy-topic-box code {
+  display: block;
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--purple);
+  word-break: break-all;
+}
+
+.ntfy-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 8px;
+  line-height: 1.4;
+}
+
+.pwa-install-tip {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--gold-soft);
+  color: #6b4300;
+  font-size: 0.83rem;
+  line-height: 1.45;
+}
+
+.pwa-install-tip code {
+  background: rgba(255, 255, 255, 0.7);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-weight: 700;
+}
+
 @media (max-width: 1020px) {
   .kpi-grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3317,6 +3800,48 @@ p {
   }
   .shift-grid {
     grid-template-columns: 1fr;
+  }
+  .urgent-order-card {
+    padding: 16px 14px;
+    border-radius: 22px;
+  }
+  .urgent-bell-wrap {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 8px;
+  }
+  .urgent-bell-icon {
+    font-size: 1.65rem;
+  }
+  .urgent-order-head h2 {
+    font-size: 1.65rem;
+  }
+  .urgent-price-banner {
+    padding: 10px 14px;
+    margin-bottom: 10px;
+  }
+  .urgent-price-banner strong {
+    font-size: 1.7rem;
+  }
+  .urgent-meta-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .urgent-meta-grid > div {
+    padding: 8px 10px;
+  }
+  .urgent-meta-grid strong {
+    font-size: 0.84rem;
+  }
+  .alert-activation-strip {
+    padding: 14px;
+  }
+  .alert-strip-actions {
+    width: 100%;
+  }
+  .alert-strip-actions .btn {
+    flex: 1 1 auto;
   }
   .shop-toolbar .pill-search {
     width: 100% !important;

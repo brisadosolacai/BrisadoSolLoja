@@ -405,6 +405,9 @@ window.BRISA_STORAGE = (function () {
       clearCart(true);
       notify("brisa:auth-changed");
       notify("brisa:orders-changed");
+      if (window.BRISA_ALERTS && data.order) {
+        window.BRISA_ALERTS.sendRemotePushAlert(data.order).catch(() => {});
+      }
       return data.order;
     }
 
@@ -437,6 +440,9 @@ window.BRISA_STORAGE = (function () {
       clearCart(true);
       notify("brisa:auth-changed");
       notify("brisa:orders-changed");
+      if (window.BRISA_ALERTS && data.order) {
+        window.BRISA_ALERTS.sendRemotePushAlert(data.order).catch(() => {});
+      }
       return data.order;
     }
 
@@ -482,6 +488,9 @@ window.BRISA_STORAGE = (function () {
     clearCart(true);
     notify("brisa:auth-changed");
     notify("brisa:orders-changed");
+    if (window.BRISA_ALERTS) {
+      window.BRISA_ALERTS.sendRemotePushAlert(order).catch(() => {});
+    }
     return order;
   }
 

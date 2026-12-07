@@ -1,12 +1,14 @@
-const CACHE_NAME = "brisa-do-sol-app-v9";
+const CACHE_NAME = "brisa-do-sol-app-v12";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
   "./lojista.html",
   "./manifest.json",
+  "./manifest-lojista.json",
   "./css/app.css",
   "./js/data.js",
   "./js/finance-catalog.js",
+  "./js/order-alerts.js",
   "./js/storage.js",
   "./js/app.js",
   "./js/lojista.js",
@@ -64,5 +66,22 @@ self.addEventListener("fetch", (event) => {
         return res;
       })
       .catch(() => caches.match(event.request))
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || "./lojista.html";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (client.url.includes("lojista.html") && "focus" in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
   );
 });

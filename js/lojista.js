@@ -8,6 +8,7 @@
 (function () {
   const S = window.BRISA_STORAGE;
   const FC = window.BRISA_FINANCE_CATALOG;
+  const A = window.BRISA_ALERTS;
   const LOCAL_DB_KEY = "brisa_app_local_db_v1";
   const LOCAL_FINANCE_KEY = "brisa_admin_finance_v1";
   const CLOUD_FINANCE_FLAG = "brisa_admin_cloud_finance_v1";
@@ -16,6 +17,7 @@
 
   const mainEl = document.getElementById("adminMain");
   const syncBadge = document.getElementById("adminSyncBadge");
+  const alertsBtn = document.getElementById("adminAlertsBtn");
   const refreshBtn = document.getElementById("adminRefreshBtn");
   const pinBtn = document.getElementById("adminPinBtn");
   const lockBtn = document.getElementById("adminLockBtn");
@@ -24,6 +26,10 @@
   let pollTimer = null;
   let pendingDeleteId = null;
   let pendingDeleteExpenseId = null;
+  let knownOrderIds = new Set();
+  let ordersInitialized = false;
+  let activeAlertQueue = [];
+  let alertBannerDismissed = false;
 
   const STATUS_LIST = [
     { id: "enviado", label: "Novo / Recebido", short: "Recebido" },
@@ -445,10 +451,18 @@
     }
 
     await loadFinanceData(pin);
+    detectIncomingOrders(state.orders);
 
+    if (alertsBtn) {
+      alertsBtn.classList.remove("hidden");
+      updateAlertsButtonUi();
+    }
     refreshBtn.classList.remove("hidden");
     pinBtn.classList.remove("hidden");
     lockBtn.classList.remove("hidden");
+    if (A && A.getPrefs().wakeLock) {
+      A.setWakeLock(true);
+    }
     startAutoRefresh();
     renderDashboard();
     if (!silent) showToast("Painel atualizado!");
@@ -533,9 +547,36 @@
     renderDashboard();
   }
 
-  function buildCustomerNotifyUrl(order) {
+  function isAndroidDevice() {
+    return /Android/i.test(navigator.userAgent || "");
+  }
+
+  function buildWhatsAppBusinessUrl(phone, msg) {
+    const digits = S.normalizePhone(phone);
+    const fullPhone = digits.startsWith("55") && digits.length > 11 ? digits : `55${digits}`;
+    const encodedMsg = msg ? encodeURIComponent(msg) : "";
+    const fallbackUrl = `https://api.whatsapp.com/send?phone=${fullPhone}${encodedMsg ? `&text=${encodedMsg}` : ""}`;
+
+    if (isAndroidDevice()) {
+      // No Android, direciona explicitamente para o app WhatsApp Business (package=com.whatsapp.w4b)
+      // ignorando o WhatsApp pessoal, com fallback automático caso não esteja instalado.
+      return `intent://send?phone=${fullPhone}${encodedMsg ? `&text=${encodedMsg}` : ""}#Intent;package=com.whatsapp.w4b;scheme=whatsapp;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end;`;
+    }
+    return fallbackUrl;
+  }
+
+  function openWhatsAppBusiness(phone, msg) {
+    const url = buildWhatsAppBusinessUrl(phone, msg);
+    if (isAndroidDevice()) {
+      window.location.href = url;
+    } else {
+      window.open(url, "_blank", "noopener");
+    }
+  }
+
+  function buildCustomerNotifyMessage(order) {
     const first = S.firstName(order.customerName);
-    let statusLine = `recebemos seu pedido *#${order.id}* na Brisa do Sol Açaí!`;
+    let statusLine = `recebemos seu pedido *#${order.id}* na Brisa do Sol Açaí! Em breve iniciaremos o preparo. ✅`;
     if (order.status === "preparando") {
       statusLine = `seu pedido *#${order.id}* já está *em preparo* fresquinho na hora! 🥣✨`;
     } else if (order.status === "saiu") {
@@ -548,10 +589,11 @@
     } else if (order.status === "cancelado") {
       statusLine = `informamos que o pedido *#${order.id}* foi cancelado. Qualquer dúvida estamos à disposição!`;
     }
+    return `Olá, ${first}! ☀️\nAqui é da *Brisa do Sol Açaí* — ${statusLine}`;
+  }
 
-    const msg = `Olá, ${first}! ☀️\nAqui é da *Brisa do Sol Açaí* — ${statusLine}`;
-    const cleanPhone = S.normalizePhone(order.phone);
-    return `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(msg)}`;
+  function buildCustomerNotifyUrl(order) {
+    return buildWhatsAppBusinessUrl(order.phone, buildCustomerNotifyMessage(order));
   }
 
   function printKitchenTicket(order) {
@@ -639,16 +681,468 @@
     showToast("CSV de pedidos exportado!");
   }
 
+  // =========================================================================
+  // Central de Alertas Chamativos de Novo Pedido (Celular & Desktop)
+  // =========================================================================
+  function updateAlertsButtonUi() {
+    if (!alertsBtn || !A) return;
+    const prefs = A.getPrefs();
+    if (prefs.enabled) {
+      alertsBtn.className = "btn btn-pink btn-sm alerts-active-btn";
+      alertsBtn.innerHTML = `<span class="alert-live-dot"></span>🔔 Alertas`;
+    } else {
+      alertsBtn.className = "btn btn-soft btn-sm";
+      alertsBtn.textContent = "🔕 Alertas OFF";
+    }
+  }
+
+  function detectIncomingOrders(incomingList) {
+    const list = Array.isArray(incomingList) ? incomingList : [];
+    const pendingNewCount = list.filter((o) => o.status === "enviado").length;
+    if (A) A.setAppBadge(pendingNewCount);
+
+    if (!ordersInitialized) {
+      knownOrderIds = new Set(list.map((o) => o.id));
+      ordersInitialized = true;
+      return;
+    }
+
+    const brandNew = list.filter((o) => o && o.id && !knownOrderIds.has(o.id) && o.status !== "cancelado");
+    list.forEach((o) => {
+      if (o && o.id) knownOrderIds.add(o.id);
+    });
+
+    if (brandNew.length > 0) {
+      triggerUrgentOrderAlert(brandNew, false);
+    }
+  }
+
+  function triggerUrgentOrderAlert(ordersList, isSimulation) {
+    if (!ordersList || !ordersList.length) return;
+    const prefs = A ? A.getPrefs() : { enabled: true };
+    if (!isSimulation && !prefs.enabled) return;
+
+    const tagged = ordersList.map((o) => ({ ...o, _isSimulation: Boolean(isSimulation) }));
+    const existingIds = new Set(activeAlertQueue.map((o) => o.id));
+    tagged.forEach((o) => {
+      if (!existingIds.has(o.id)) activeAlertQueue.unshift(o);
+    });
+
+    if (A) {
+      A.startAlarmLoop(activeAlertQueue.length);
+      A.showNativeOrderNotification(tagged[0]);
+    }
+    renderUrgentOrderOverlay();
+  }
+
+  function closeUrgentOrderOverlay() {
+    activeAlertQueue = [];
+    if (A) A.stopAlarmLoop();
+    const overlay = document.getElementById("newOrderAlertOverlay");
+    if (overlay) overlay.classList.add("hidden");
+  }
+
+  function renderUrgentOrderOverlay() {
+    const overlay = document.getElementById("newOrderAlertOverlay");
+    const body = document.getElementById("newOrderAlertBody");
+    if (!overlay || !body) return;
+
+    if (!activeAlertQueue.length) {
+      closeUrgentOrderOverlay();
+      return;
+    }
+
+    const order = activeAlertQueue[0];
+    const extraCount = activeAlertQueue.length - 1;
+    const itemsHtml = (order.items || [])
+      .map(
+        (it) => `
+        <div class="urgent-item-line">
+          <span><strong>${it.qty}x</strong> ${S.escapeHtml(it.name)}</span>
+          <strong>${S.money(it.unitPrice * it.qty)}</strong>
+        </div>
+      `
+      )
+      .join("");
+
+    body.innerHTML = `
+      <div class="urgent-order-head">
+        <div class="urgent-bell-wrap" aria-hidden="true">
+          <span class="urgent-bell-icon">🔔</span>
+        </div>
+        <div class="urgent-head-badge">${order._isSimulation ? "🧪 SIMULAÇÃO DE ALERTA NO CELULAR" : "🚨 NOVO PEDIDO CHEGOU!"}</div>
+        <h2 id="urgentAlertTitle">Pedido #${S.escapeHtml(order.id)}</h2>
+        ${extraCount > 0 ? `<div class="urgent-queue-pill">+ ${extraCount} outro(s) pedido(s) aguardando aceite</div>` : ""}
+      </div>
+
+      <div class="urgent-order-summary">
+        <div class="urgent-price-banner">
+          <span>VALOR DO PEDIDO</span>
+          <strong>${S.money(order.subtotal)}</strong>
+        </div>
+
+        <div class="urgent-meta-grid">
+          <div>
+            <small>Cliente</small>
+            <strong>${S.escapeHtml(order.customerName)}</strong>
+          </div>
+          <div>
+            <small>Modalidade</small>
+            <strong>${order.mode === "delivery" ? "🛵 Delivery" : "🛍️ Retirada"}</strong>
+          </div>
+          <div>
+            <small>Pagamento</small>
+            <strong>${S.escapeHtml(order.payment || "Pix")}${order.changeFor ? ` (Troco ${S.escapeHtml(order.changeFor)})` : ""}</strong>
+          </div>
+          <div>
+            <small>Telefone</small>
+            <strong>${S.escapeHtml(S.formatPhone(order.phone))}</strong>
+          </div>
+        </div>
+
+        ${
+          order.mode === "delivery" && order.address
+            ? `<div class="urgent-address-box">📍 <strong>${S.escapeHtml(order.address)}${order.neighborhood ? " — " + S.escapeHtml(order.neighborhood) : ""}</strong></div>`
+            : ""
+        }
+
+        <div class="urgent-items-box">
+          ${itemsHtml || `<div class="urgent-item-line"><span>Pedido recebido</span><strong>${S.money(order.subtotal)}</strong></div>`}
+        </div>
+      </div>
+
+      <div class="urgent-actions-stack">
+        <button type="button" class="btn btn-green btn-full urgent-main-btn" id="urgentAcceptOrderBtn">
+          ${order._isSimulation ? "✅ Entendi — Parar Alarme de Teste" : "✅ ACEITAR E INICIAR PREPARO"}
+        </button>
+        ${
+          !order._isSimulation
+            ? `
+          <button type="button" class="btn btn-pink btn-full" id="urgentAcceptWhatsAppBtn">
+            📲 Aceitar + Avisar no WhatsApp Business
+          </button>
+        `
+            : ""
+        }
+        <button type="button" class="btn btn-soft btn-full" id="urgentSilenceBtn">
+          🔇 Silenciar Alarme e Ver no Painel
+        </button>
+      </div>
+    `;
+
+    overlay.classList.remove("hidden");
+
+    document.getElementById("urgentAcceptOrderBtn")?.addEventListener("click", async () => {
+      const target = activeAlertQueue.shift();
+      if (!activeAlertQueue.length && A) A.stopAlarmLoop();
+      if (target && !target._isSimulation) {
+        await setOrderStatus(target.id, "preparando");
+      } else {
+        showToast("Teste de alerta concluído! Seu celular está pronto.");
+      }
+      renderUrgentOrderOverlay();
+    });
+
+    document.getElementById("urgentAcceptWhatsAppBtn")?.addEventListener("click", async () => {
+      const target = activeAlertQueue.shift();
+      if (!activeAlertQueue.length && A) A.stopAlarmLoop();
+      if (target && !target._isSimulation) {
+        await setOrderStatus(target.id, "preparando");
+        const updated = { ...target, status: "preparando" };
+        openWhatsAppBusiness(updated.phone, buildCustomerNotifyMessage(updated));
+      }
+      renderUrgentOrderOverlay();
+    });
+
+    document.getElementById("urgentSilenceBtn")?.addEventListener("click", () => {
+      const target = activeAlertQueue[0];
+      closeUrgentOrderOverlay();
+      if (target && !target._isSimulation) {
+        state.tab = "pedidos";
+        state.statusFilter = "todos";
+        renderDashboard();
+      }
+    });
+  }
+
+  function simulateIncomingOrderAlert() {
+    if (A) A.unlockAudio();
+    const fakeOrder = {
+      id: "TESTE-01",
+      customerName: "Cliente Exemplo (Teste)",
+      phone: "84994527534",
+      mode: "delivery",
+      address: "Av. da Praia, 250",
+      neighborhood: "Centro",
+      payment: "Pix",
+      subtotal: 37.0,
+      status: "enviado",
+      items: [
+        { qty: 1, name: "Ferrero Rocher (Copo Trufado 400 ml)", unitPrice: 22.0 },
+        { qty: 1, name: "Açaí Gourmet 300 ml", unitPrice: 15.0 }
+      ]
+    };
+    document.getElementById("alertSettingsModal")?.classList.add("hidden");
+    triggerUrgentOrderAlert([fakeOrder], true);
+  }
+
+  function openAlertSettingsModal() {
+    if (A) A.unlockAudio();
+    renderAlertSettingsModal();
+    document.getElementById("alertSettingsModal")?.classList.remove("hidden");
+  }
+
+  function renderAlertSettingsModal() {
+    const container = document.getElementById("alertSettingsContent");
+    if (!container || !A) return;
+    const prefs = A.getPrefs();
+    const notifPerm = A.getNotificationPermission();
+    const topic = A.getNtfyTopic();
+    const wakeSupported = A.isWakeLockSupported();
+    const wakeActive = A.isWakeLockActive();
+
+    const permBadge =
+      notifPerm === "granted"
+        ? `<span class="alert-status-pill ok">✅ Permitida</span>`
+        : notifPerm === "denied"
+        ? `<span class="alert-status-pill err">🚫 Bloqueada no navegador</span>`
+        : notifPerm === "unsupported"
+        ? `<span class="alert-status-pill warn">ℹ️ Não suportada neste navegador</span>`
+        : `<span class="alert-status-pill warn">⚠️ Aguardando permissão</span>`;
+
+    container.innerHTML = `
+      <div class="alert-settings-sections">
+        <!-- Bloco 1: Modo Plantão no Painel -->
+        <div class="alert-setting-box">
+          <div class="alert-box-head">
+            <h4>📢 1. Alerta Chamativo no Painel (Modo Plantão)</h4>
+            <p>Quando o painel estiver aberto no celular ou computador, dispara som alto, vibração e tela cheia piscante em até 8 segundos.</p>
+          </div>
+
+          <label class="alert-toggle-row">
+            <span>
+              <strong>Ativar alerta chamativo de novos pedidos</strong>
+              <small>Mostra tela piscante + toca alarme assim que o pedido chegar</small>
+            </span>
+            <input type="checkbox" id="prefAlertEnabled" ${prefs.enabled ? "checked" : ""}>
+          </label>
+
+          <div class="alert-sound-row">
+            <div class="field-group" style="flex:1;min-width:180px;">
+              <label for="prefSoundStyle">Toque do Alarme</label>
+              <select id="prefSoundStyle">
+                <option value="ifood" ${prefs.soundStyle === "ifood" ? "selected" : ""}>🔔 Campainha Delivery (Estilo iFood)</option>
+                <option value="sirene" ${prefs.soundStyle === "sirene" ? "selected" : ""}>🚨 Sirene Urgente Forte</option>
+                <option value="sino" ${prefs.soundStyle === "sino" ? "selected" : ""}>🛎️ Sino de Balcão Clássico</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-purple-outline btn-sm" id="previewSoundBtn" style="margin-top:22px;">▶ Ouvir</button>
+          </div>
+
+          <label class="alert-toggle-row">
+            <span>
+              <strong>Repetir alarme a cada 4,5s até aceitar</strong>
+              <small>Não deixa passar despercebido mesmo na correria do balcão</small>
+            </span>
+            <input type="checkbox" id="prefRepeatAlarm" ${prefs.repeatUntilAccepted ? "checked" : ""}>
+          </label>
+
+          <label class="alert-toggle-row">
+            <span>
+              <strong>Vibrar forte no celular</strong>
+              <small>Pulso longo de vibração em smartphones Android</small>
+            </span>
+            <input type="checkbox" id="prefVibrate" ${prefs.vibrate ? "checked" : ""}>
+          </label>
+
+          <label class="alert-toggle-row">
+            <span>
+              <strong>☀️ Manter tela ligada (Modo Balcão)</strong>
+              <small>${wakeSupported ? (wakeActive ? "Ativo agora — a tela não vai apagar" : "Evita que o celular apague a tela no balcão") : "Disponível em Chrome / Edge / Safari atualizados"}</small>
+            </span>
+            <input type="checkbox" id="prefWakeLock" ${prefs.wakeLock ? "checked" : ""} ${!wakeSupported ? "disabled" : ""}>
+          </label>
+
+          <div class="alert-notif-row">
+            <div>
+              <strong>Notificação Nativa do Celular</strong>
+              <div style="margin-top:4px;">${permBadge}</div>
+            </div>
+            ${
+              notifPerm !== "granted" && notifPerm !== "unsupported"
+                ? `<button type="button" class="btn btn-purple btn-sm" id="requestNativeNotifBtn">📲 Permitir Agora</button>`
+                : ""
+            }
+          </div>
+
+          <button type="button" class="btn btn-pink btn-full" id="simulateAlertBtn" style="margin-top:12px;">
+            🚨 Simular Novo Pedido (Testar Tela Cheia + Som + Vibração)
+          </button>
+        </div>
+
+        <!-- Bloco 2: Push URGENTE mesmo com tela bloqueada (ntfy gratuito) -->
+        <div class="alert-setting-box ntfy-box">
+          <div class="alert-box-head">
+            <h4>📱 2. Push URGENTE com Tela Bloqueada &amp; App Fechado (Grátis)</h4>
+            <p>Para o celular tocar <strong>mesmo no bolso, bloqueado e com o navegador fechado</strong> (Android e iPhone), conecte ao app gratuito <strong>ntfy</strong> em 3 passos:</p>
+          </div>
+
+          <ol class="ntfy-steps-list">
+            <li>Instale o app grátis <strong>ntfy</strong> na Google Play (Android) ou App Store (iPhone).</li>
+            <li>Abra o app <strong>ntfy</strong>, toque no botão <strong>+</strong> e cole o canal privado abaixo.</li>
+            <li>Toque em <strong>Enviar Push de Teste</strong> abaixo — o celular vai tocar com <strong>Prioridade Máxima (Urgente)</strong>!</li>
+          </ol>
+
+          <div class="ntfy-topic-box">
+            <div style="min-width:0;flex:1;">
+              <small>Canal privado da Brisa do Sol Açaí:</small>
+              <code id="ntfyTopicDisplay">${S.escapeHtml(topic || "Não configurado")}</code>
+            </div>
+            <button type="button" class="btn btn-soft btn-sm" id="copyNtfyTopicBtn">📋 Copiar</button>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+            <button type="button" class="btn btn-purple btn-sm" id="sendTestPushBtn" style="flex:1;">📲 Enviar Push de Teste para o Celular</button>
+          </div>
+          <p class="ntfy-hint" id="testPushStatus">Todo pedido finalizado no App do Cliente já dispara automaticamente um Push Urgente para este canal.</p>
+        </div>
+
+        <div class="pwa-install-tip">
+          💡 <strong>Dica de ouro no celular:</strong> abra esta página (<code>lojista.html</code>) no Chrome ou Safari e toque em <strong>"Adicionar à tela inicial"</strong> para instalar o Painel do Lojista como um aplicativo próprio no seu celular!
+        </div>
+      </div>
+    `;
+
+    document.getElementById("prefAlertEnabled")?.addEventListener("change", (e) => {
+      A.savePrefs({ enabled: e.target.checked });
+      updateAlertsButtonUi();
+      showToast(e.target.checked ? "Alertas chamativos ativados!" : "Alertas do painel pausados.");
+      renderDashboard();
+    });
+
+    document.getElementById("prefSoundStyle")?.addEventListener("change", (e) => {
+      A.savePrefs({ soundStyle: e.target.value });
+      A.playAlertSound(e.target.value);
+    });
+
+    document.getElementById("previewSoundBtn")?.addEventListener("click", () => {
+      const style = document.getElementById("prefSoundStyle")?.value || "ifood";
+      A.playAlertSound(style);
+      A.vibrateStrong();
+    });
+
+    document.getElementById("prefRepeatAlarm")?.addEventListener("change", (e) => {
+      A.savePrefs({ repeatUntilAccepted: e.target.checked });
+    });
+
+    document.getElementById("prefVibrate")?.addEventListener("change", (e) => {
+      A.savePrefs({ vibrate: e.target.checked });
+      if (e.target.checked) A.vibrateStrong();
+    });
+
+    document.getElementById("prefWakeLock")?.addEventListener("change", async (e) => {
+      const want = e.target.checked;
+      A.savePrefs({ wakeLock: want });
+      const active = await A.setWakeLock(want);
+      showToast(want ? (active ? "Tela mantida ligada (Modo Balcão)!" : "Modo Balcão ativado.") : "Modo Balcão desativado.");
+      renderAlertSettingsModal();
+    });
+
+    document.getElementById("requestNativeNotifBtn")?.addEventListener("click", async () => {
+      const perm = await A.requestNotificationPermission();
+      showToast(perm === "granted" ? "Notificações nativas liberadas!" : "Verifique as permissões de notificação do navegador.");
+      renderAlertSettingsModal();
+      renderDashboard();
+    });
+
+    document.getElementById("simulateAlertBtn")?.addEventListener("click", simulateIncomingOrderAlert);
+
+    document.getElementById("copyNtfyTopicBtn")?.addEventListener("click", async () => {
+      if (!topic) return;
+      try {
+        await navigator.clipboard.writeText(topic);
+        showToast("Canal copiado! Cole no app ntfy do seu celular.");
+      } catch {
+        showToast(`Canal: ${topic}`);
+      }
+    });
+
+    document.getElementById("sendTestPushBtn")?.addEventListener("click", async () => {
+      const statusEl = document.getElementById("testPushStatus");
+      if (!topic) {
+        showToast("Configure um canal ntfyTopic em js/cloud-config.js.");
+        return;
+      }
+      if (statusEl) statusEl.textContent = "⏳ Enviando push urgente de teste...";
+      const res = await A.sendRemotePushAlert(
+        {
+          id: "TESTE",
+          customerName: "Teste de Alerta Brisa do Sol",
+          phone: "(84) 99452-7534",
+          mode: "delivery",
+          address: "Seu celular recebeu o Push Urgente!",
+          payment: "Pix",
+          subtotal: 22.0,
+          items: [{ qty: 1, name: "Ferrero Rocher 400 ml (Teste)", unitPrice: 22.0 }]
+        },
+        topic
+      );
+      if (res && res.ok) {
+        if (statusEl) statusEl.innerHTML = `<strong style="color:var(--green);">✅ Push URGENTE enviado para "${S.escapeHtml(topic)}"! Confira a notificação no app ntfy do celular.</strong>`;
+        showToast("Push de teste enviado!");
+      } else {
+        if (statusEl) statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Não foi possível enviar agora. Verifique sua conexão com a internet.</strong>`;
+      }
+    });
+  }
+
+  async function pollOrdersQuietly() {
+    if (!state.unlocked) return;
+    const mode = S.getBackendMode();
+    let nextOrders = null;
+    let nextAccounts = null;
+
+    try {
+      if (mode === "supabase") {
+        const data = await S.callCloudRpc("brisa_admin_overview", { p_pin: state.pin });
+        if (data && data.authorized) {
+          nextOrders = Array.isArray(data.orders) ? data.orders : [];
+          nextAccounts = Array.isArray(data.accounts) ? data.accounts : [];
+        }
+      } else if (mode === "local-server") {
+        const res = await fetch(`/api/admin/overview?pin=${encodeURIComponent(state.pin)}`);
+        if (res.ok) {
+          const data = await res.json();
+          nextOrders = Array.isArray(data.orders) ? data.orders : [];
+          nextAccounts = Array.isArray(data.accounts) ? data.accounts : [];
+        }
+      } else {
+        const db = readLocalDb();
+        nextOrders = db.orders;
+        nextAccounts = Object.values(db.accounts);
+      }
+    } catch {
+      return;
+    }
+
+    if (!nextOrders) return;
+    state.orders = nextOrders;
+    state.accounts = nextAccounts || state.accounts;
+    detectIncomingOrders(state.orders);
+
+    // Atualiza a tela apenas se o lojista estiver em Pedidos e não estiver digitando em nenhum campo
+    const activeTag = document.activeElement?.tagName;
+    if (state.tab === "pedidos" && !["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) {
+      renderDashboard();
+    }
+  }
+
   function startAutoRefresh() {
     clearInterval(pollTimer);
     if (!state.autoRefresh || !state.unlocked) return;
     pollTimer = setInterval(() => {
-      if (!state.unlocked) return;
-      // Não interrompe digitação em formulários de Despesas/Insumos ou busca ativa
-      const activeTag = document.activeElement?.tagName;
-      if (state.tab !== "pedidos" || ["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) return;
-      fetchAdminData(state.pin, true).catch(() => {});
-    }, 15000);
+      pollOrdersQuietly();
+    }, 8000);
   }
 
   // =========================================================================
@@ -1072,10 +1566,18 @@
   // Tela de Bloqueio (PIN)
   // =========================================================================
   function renderPinGate(errorMessage) {
+    if (alertsBtn) alertsBtn.classList.add("hidden");
     refreshBtn.classList.add("hidden");
     pinBtn.classList.add("hidden");
     lockBtn.classList.add("hidden");
     clearInterval(pollTimer);
+    closeUrgentOrderOverlay();
+    ordersInitialized = false;
+    knownOrderIds = new Set();
+    if (A) {
+      A.setWakeLock(false);
+      A.setAppBadge(0);
+    }
 
     mainEl.innerHTML = `
       <section class="sub-banner">
@@ -1107,6 +1609,7 @@
 
     document.getElementById("adminPinLoginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (A) A.unlockAudio();
       const val = document.getElementById("adminPinInput").value.trim();
       try {
         await fetchAdminData(val, false);
@@ -1203,6 +1706,28 @@
               </div>
             </div>
 
+            <!-- Faixa Rápida de Ativação de Alertas Chamativos no Celular -->
+            ${
+              A && A.getPrefs().enabled && !alertBannerDismissed && (!A.isAudioUnlocked() || A.getNotificationPermission() === "default")
+                ? `
+              <div class="alert-activation-strip">
+                <div class="alert-strip-left">
+                  <span class="alert-strip-icon" aria-hidden="true">🔔</span>
+                  <div>
+                    <strong>Modo Plantão no Celular — Receba Alerta Chamativo a Cada Pedido!</strong>
+                    <p>Toque em <strong>Ativar Agora</strong> para liberar campainha alta, vibração, tela piscante e notificações push (mesmo com tela bloqueada via ntfy).</p>
+                  </div>
+                </div>
+                <div class="alert-strip-actions">
+                  <button type="button" class="btn btn-pink btn-sm" id="quickActivateAlertsBtn">🔔 Ativar Agora</button>
+                  <button type="button" class="btn btn-purple-outline btn-sm" id="quickTestAlertBtn">🚨 Testar</button>
+                  <button type="button" class="btn btn-soft btn-sm" id="quickConfigAlertsBtn">⚙️ Push Tela Bloqueada</button>
+                </div>
+              </div>
+            `
+                : ""
+            }
+
             <!-- Abas Principais -->
             <div class="admin-tabs-bar">
               <div class="filter-pills-row" style="margin-bottom:0;">
@@ -1217,7 +1742,7 @@
                     ? `
                   <label class="check-row" style="font-weight:600;">
                     <input type="checkbox" id="autoRefreshToggle" ${state.autoRefresh ? "checked" : ""}>
-                    <span>Atualizar a cada 15s</span>
+                    <span>Monitorar a cada 8s</span>
                   </label>
                   <button type="button" class="btn btn-soft btn-sm" id="exportCsvBtn">↓ Exportar Pedidos CSV</button>
                 `
@@ -1295,7 +1820,7 @@
 
                   <div class="admin-customer-strip">
                     <div><span>Cliente: </span><strong>${S.escapeHtml(order.customerName)}</strong></div>
-                    <div><span>Telefone: </span><a href="https://wa.me/55${S.normalizePhone(order.phone)}" target="_blank" rel="noopener" style="color:var(--pink);font-weight:700;">${S.escapeHtml(S.formatPhone(order.phone))}</a></div>
+                    <div><span>Telefone: </span><a href="${buildWhatsAppBusinessUrl(order.phone, "")}" ${isAndroidDevice() ? "" : 'target="_blank" rel="noopener"'} style="color:var(--pink);font-weight:700;">${S.escapeHtml(S.formatPhone(order.phone))}</a></div>
                     <div><span>Pagamento: </span><strong>${S.escapeHtml(order.payment)}</strong>${order.changeFor ? ` (Troco p/ ${S.escapeHtml(order.changeFor)})` : ""}</div>
                     ${
                       order.mode === "delivery"
@@ -1339,7 +1864,7 @@
 
                   <div class="order-card-bottom">
                     <div class="order-actions-row">
-                      <a href="${buildCustomerNotifyUrl(order)}" target="_blank" rel="noopener" class="btn btn-green btn-sm">📲 Avisar Cliente no WhatsApp</a>
+                      <a href="${buildCustomerNotifyUrl(order)}" ${isAndroidDevice() ? "" : 'target="_blank" rel="noopener"'} class="btn btn-green btn-sm">📲 Avisar no WhatsApp Business</a>
                       <button type="button" class="btn btn-soft btn-sm" data-print-oid="${S.escapeHtml(order.id)}">🖨️ Imprimir Comanda</button>
                     </div>
                     <button type="button" class="btn btn-danger-soft btn-sm" data-del-oid="${S.escapeHtml(order.id)}">Excluir</button>
@@ -2248,7 +2773,7 @@
                         </div>
                       </td>
                       <td>
-                        <a href="https://wa.me/55${S.normalizePhone(c.phone)}" target="_blank" rel="noopener" style="color:var(--pink);font-weight:700;">
+                        <a href="${buildWhatsAppBusinessUrl(c.phone, "")}" ${isAndroidDevice() ? "" : 'target="_blank" rel="noopener"'} style="color:var(--pink);font-weight:700;">
                           ${S.escapeHtml(S.formatPhone(c.phone))}
                         </a>
                       </td>
@@ -2274,6 +2799,22 @@
   // Bind de Eventos do Dashboard
   // =========================================================================
   function bindDashboardEvents() {
+    // Faixa rápida de ativação de alertas
+    document.getElementById("quickActivateAlertsBtn")?.addEventListener("click", async () => {
+      if (A) {
+        A.unlockAudio();
+        A.playAlertSound();
+        A.vibrateStrong();
+        await A.requestNotificationPermission();
+      }
+      alertBannerDismissed = true;
+      showToast("Alertas chamativos ativados! Som, vibração e tela piscante prontos.");
+      renderDashboard();
+    });
+
+    document.getElementById("quickTestAlertBtn")?.addEventListener("click", simulateIncomingOrderAlert);
+    document.getElementById("quickConfigAlertsBtn")?.addEventListener("click", openAlertSettingsModal);
+
     // Abas principais
     mainEl.querySelectorAll("[data-atab]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2689,6 +3230,13 @@
   }
 
   // ---- Eventos Globais de Modais & Header ----
+  if (alertsBtn) {
+    alertsBtn.addEventListener("click", openAlertSettingsModal);
+  }
+  document.getElementById("closeAlertSettingsBtn")?.addEventListener("click", () => {
+    document.getElementById("alertSettingsModal")?.classList.add("hidden");
+  });
+
   refreshBtn.addEventListener("click", () => fetchAdminData(state.pin, false).catch((e) => showToast(e.message)));
 
   lockBtn.addEventListener("click", () => {

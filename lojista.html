@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Painel do Lojista | Brisa do Sol Açaí</title>
   <meta name="theme-color" content="#683292">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Lojista Brisa">
+  <link rel="manifest" href="manifest-lojista.json">
   <link rel="icon" type="image/svg+xml" href="assets/images/icon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,6 +34,7 @@
 
       <div class="topbar-actions" id="adminTopActions">
         <span class="sync-badge local" id="adminSyncBadge" style="margin-bottom:0;">● Carregando</span>
+        <button type="button" class="btn btn-pink btn-sm hidden" id="adminAlertsBtn">🔔 Alertas</button>
         <a href="index.html" class="btn btn-soft btn-sm">Ver App do Cliente ↗</a>
         <button type="button" class="btn btn-purple-outline btn-sm hidden" id="adminRefreshBtn">↻ Atualizar</button>
         <button type="button" class="btn btn-soft btn-sm hidden" id="adminPinBtn">🔑 PIN</button>
@@ -98,13 +103,38 @@
     </div>
   </div>
 
+  <!-- Overlay Chamativo em Tela Cheia: Novo Pedido Chegou! -->
+  <div class="urgent-order-overlay hidden" id="newOrderAlertOverlay" role="alertdialog" aria-modal="true" aria-labelledby="urgentAlertTitle">
+    <div class="urgent-order-card" id="newOrderAlertBody"></div>
+  </div>
+
+  <!-- Modal Central de Alertas Chamativos no Celular -->
+  <div class="modal-overlay hidden" id="alertSettingsModal" role="dialog" aria-modal="true" aria-labelledby="alertSettingsTitle">
+    <div class="modal-card alert-settings-modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="alertSettingsTitle">🔔 Alertas Chamativos no Celular</h3>
+          <p>Receba sirene, vibração, tela piscante e push urgente mesmo com a tela bloqueada.</p>
+        </div>
+        <button type="button" class="close-circle-btn" id="closeAlertSettingsBtn" aria-label="Fechar">×</button>
+      </div>
+      <div id="alertSettingsContent"></div>
+    </div>
+  </div>
+
   <div class="brisa-toast" id="brisaToast" role="status" aria-live="polite"></div>
 
   <script src="js/api-config.js"></script>
   <script src="js/cloud-config.js"></script>
   <script src="js/data.js"></script>
   <script src="js/finance-catalog.js"></script>
+  <script src="js/order-alerts.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/lojista.js"></script>
+  <script>
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  </script>
 </body>
 </html>
