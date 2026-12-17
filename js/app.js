@@ -546,7 +546,7 @@
               <div class="hero-trust-strip">
                 <div class="hero-stat"><strong>A partir de R$ 10,00</strong><span>Brisa Supremo 200/300/500ml</span></div>
                 <div class="hero-stat"><strong>10 Cremes + 15 Acomp.</strong><span>Recheios, caldas e frutas</span></div>
-                <div class="hero-stat"><strong>Pix &amp; WhatsApp</strong><span>(84) 99452-7534 • @brisadosolcai</span></div>
+                <div class="hero-stat"><strong>Pix &amp; WhatsApp</strong><span>(84) 99452-7534 • @brisadosolacai</span></div>
               </div>
             </div>
             <div class="hero-visual">

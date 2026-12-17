@@ -10,8 +10,8 @@ window.BRISA_DATA = (function () {
     whatsappDisplay: "(84) 99452-7534",
     pixKey: "(84) 99452-7534",
     pixKeyClean: "84994527534",
-    instagramHandle: "@brisadosolcai",
-    instagramUrl: "https://instagram.com/brisadosolcai",
+    instagramHandle: "@brisadosolacai",
+    instagramUrl: "https://instagram.com/brisadosolacai",
     serviceModeNote: "Exclusivo para Retirada ou Delivery",
     extraPrice: 2.0
   };
@@ -371,8 +371,8 @@ window.BRISA_DATA = (function () {
     },
     {
       id: "milkshake",
-      shortName: "Milk-Shake 400 ml",
-      tagline: "Tampa bolha + Chantilly • R$ 17,00",
+      shortName: "Milk-Shake",
+      tagline: "400 ml + Chantilly • R$ 17,00",
       image: "assets/images/milkshake.jpg",
       route: "#montar/milkshake/400"
     }

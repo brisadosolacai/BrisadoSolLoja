@@ -20,7 +20,7 @@ Aplicativo web completo (**SPA + PWA instalável no celular**) para pedidos de d
 
 - **Acréscimo de qualquer ingrediente adicional:** R$ 2,00
 - **Pix e WhatsApp:** `(84) 99452-7534`
-- **Instagram:** `@brisadosolcai`
+- **Instagram:** `@brisadosolacai`
 
 ---
 
