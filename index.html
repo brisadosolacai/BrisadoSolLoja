@@ -3,11 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Brisa do Sol Açaí — App de Pedidos</title>
-  <meta name="description" content="Aplicativo Web da Brisa do Sol Açaí — Cadastre seu nome e telefone, monte seu açaí ou Copo Trufado 400ml e acompanhe todos os seus pedidos.">
+  <title>Brisa do Sol Açaí — Seu açaí, do seu jeito!</title>
+  <meta name="description" content="Brisa do Sol Açaí — Seu açaí, do seu jeito! Monte seu Brisa Supremo, peça Copo Trufado 400ml ou Milk-Shake com Chantilly e baixe o app no celular.">
   <meta name="theme-color" content="#683292">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Brisa do Sol">
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/svg+xml" href="assets/images/icon.svg">
+  <link rel="icon" type="image/png" href="assets/images/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/images/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Berkshire+Swash&display=swap" rel="stylesheet">
@@ -18,16 +22,10 @@
   <header class="app-topbar" id="appTopbar">
     <div class="container topbar-inner">
       <a href="#inicio" class="brand-logo" aria-label="Brisa do Sol Açaí — Início">
-        <svg width="34" height="34" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-          <circle cx="20" cy="14" r="7.5" fill="#FBAB2A"/>
-          <path d="M20 2.5v3M20 22.5v2M9.5 14h-3M33.5 14h-3M12.2 6.2l2.1 2.1M27.8 6.2l-2.1 2.1" stroke="#FBAB2A" stroke-width="2.2" stroke-linecap="round"/>
-          <path d="M9 19.5C9 18.67 9.67 18 10.5 18h19c.83 0 1.5.67 1.5 1.5 0 6.6-4.92 12-11 12s-11-5.4-11-12Z" fill="#683292"/>
-          <path d="M12.5 18c1.4-2.8 4.2-4.2 7.5-4.2s6.1 1.4 7.5 4.2H12.5Z" fill="#F83D8E"/>
-          <path d="M14 34.5h12" stroke="#683292" stroke-width="2.6" stroke-linecap="round"/>
-        </svg>
+        <img src="assets/images/icon-192.png" alt="Logo Brisa do Sol Açaí" class="brand-logo-img" width="38" height="38">
         <span class="brand-wordmark">
           <span class="brand-title"><span class="brand-pink">Brisa</span><span class="brand-purple">doSol</span></span>
-          <small class="brand-sub">App de Pedidos • Açaí</small>
+          <small class="brand-sub">Seu açaí, do seu jeito!</small>
         </span>
       </a>
 
@@ -43,8 +41,13 @@
         </a>
       </nav>
 
-      <!-- Ações: Busca, Sacola e Mini Conta -->
+      <!-- Ações: Baixar App, Busca, Sacola e Mini Conta -->
       <div class="topbar-actions">
+        <button type="button" class="install-top-btn" id="topInstallAppBtn" aria-label="Baixar aplicativo no celular" title="Baixar App no Celular">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+          <span>Baixar App</span>
+        </button>
+
         <button type="button" class="icon-btn" id="openSearchBtn" aria-label="Buscar produtos">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         </button>
@@ -71,20 +74,21 @@
       <div class="footer-row">
         <div>
           <span class="brand-title"><span class="brand-pink">Brisa</span><span class="brand-white">doSol</span></span>
-          <p style="font-size:0.84rem; color:rgba(255,255,255,0.8); margin-top:4px;">Sabor que vem da Praia • Exclusivo para Retirada ou Delivery</p>
+          <p style="font-size:0.84rem; color:rgba(255,255,255,0.85); margin-top:4px;">Seu açaí, do seu jeito! • Exclusivo para Retirada ou Delivery</p>
         </div>
         <div class="footer-links-inline">
           <a href="#inicio">Início</a>
           <a href="#cardapio">Cardápio</a>
-          <a href="#montar">Montar Açaí</a>
+          <a href="#montar">Brisa Supremo</a>
           <a href="#premium">Linha Premium</a>
           <a href="#pedidos">Meus Pedidos</a>
           <a href="#conta">Minha Conta</a>
+          <a href="#baixar-app" id="footerInstallAppLink">📲 Baixar App</a>
           <a href="lojista.html">Painel do Lojista</a>
         </div>
       </div>
       <div class="footer-copy">
-        <span>WhatsApp: <a href="https://wa.me/5584994527534" target="_blank" rel="noopener" style="color:#ffd37a;font-weight:700;">(84) 99452-7534</a> • Instagram: <a href="https://instagram.com/brisadosolacai" target="_blank" rel="noopener" style="color:#ffd37a;font-weight:700;">@brisadosolacai</a></span>
+        <span>Pix &amp; WhatsApp: <a href="https://wa.me/5584994527534" target="_blank" rel="noopener" style="color:#ffd37a;font-weight:700;">(84) 99452-7534</a> • Instagram: <a href="https://instagram.com/brisadosolcai" target="_blank" rel="noopener" style="color:#ffd37a;font-weight:700;">@brisadosolcai</a></span>
         <span>© Brisa do Sol Açaí • Acréscimo de qualquer ingrediente: R$ 2,00</span>
       </div>
     </div>
@@ -143,7 +147,7 @@
     <div class="search-modal-card">
       <div class="search-modal-head">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#683292" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input type="search" id="globalSearchInput" placeholder="Buscar Ferrero, Pistache, Gourmet, Garrafa, Milk Shake..." autocomplete="off">
+        <input type="search" id="globalSearchInput" placeholder="Buscar Brisa Supremo, Garrafa, Copo Trufado, Ferrero, Pistache, Milk-Shake..." autocomplete="off">
         <button type="button" class="close-circle-btn" id="closeSearchModalBtn" aria-label="Fechar busca">×</button>
       </div>
       <div class="search-results-list" id="globalSearchResults"></div>
@@ -222,6 +226,20 @@
         <button type="button" class="btn btn-soft" id="extraCancelBtn">Cancelar</button>
         <button type="button" class="btn btn-pink" id="extraConfirmBtn">Adicionar (+ R$ 2,00)</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal Flutuante: Instalar / Baixar App no Celular (PWA) -->
+  <div class="modal-overlay hidden" id="installAppModal" role="dialog" aria-modal="true" aria-labelledby="installAppTitle">
+    <div class="modal-card" style="max-width:460px;border-top-color:var(--purple);">
+      <div class="modal-head">
+        <div>
+          <h3 id="installAppTitle">📲 Baixar App no Celular</h3>
+          <p>Tenha o ícone da Brisa do Sol Açaí direto na tela inicial — leve, grátis e rápido!</p>
+        </div>
+        <button type="button" class="close-circle-btn" id="closeInstallModalBtn" aria-label="Fechar">×</button>
+      </div>
+      <div id="installAppModalBody"></div>
     </div>
   </div>
 

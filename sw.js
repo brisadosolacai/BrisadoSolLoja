@@ -1,4 +1,4 @@
-const CACHE_NAME = "brisa-do-sol-app-v12";
+const CACHE_NAME = "brisa-do-sol-app-v18";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,8 @@ const STATIC_ASSETS = [
   "./js/app.js",
   "./js/lojista.js",
   "./assets/images/icon.svg",
+  "./assets/images/icon-192.png",
+  "./assets/images/icon-512.png",
   "./assets/images/hero-acai-splash.jpg",
   "./assets/images/hero-acai.jpg",
   "./assets/images/isopor-trad-200.jpg",

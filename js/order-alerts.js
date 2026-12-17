@@ -268,8 +268,8 @@ window.BRISA_ALERTS = (function () {
     const title = `🚨 NOVO PEDIDO #${order.id} — ${totalStr}!`;
     const options = {
       body: `${order.customerName} • ${modeLabel} (${order.payment || "Pix"})\n${itemsSummary}`,
-      icon: "assets/images/icon.svg",
-      badge: "assets/images/icon.svg",
+      icon: "assets/images/icon-192.png",
+      badge: "assets/images/icon-192.png",
       vibrate: [400, 120, 400, 120, 700],
       tag: `brisa-order-${order.id}`,
       renotify: true,
@@ -343,9 +343,12 @@ window.BRISA_ALERTS = (function () {
     return "";
   }
 
-  async function sendRemotePushAlert(order, customTopic) {
+  async function sendRemotePushAlert(order, customTopic, options) {
     const topic = sanitizeTopic(customTopic || getNtfyTopic());
     if (!topic) return { ok: false, skipped: true };
+
+    const opts = options && typeof options === "object" ? options : {};
+    const delayStr = opts.delay ? String(opts.delay).trim() : "";
 
     const totalStr = Number(order.subtotal || 0).toLocaleString("pt-BR", {
       style: "currency",
@@ -365,22 +368,50 @@ window.BRISA_ALERTS = (function () {
     ].filter(Boolean);
 
     const title = `NOVO PEDIDO #${order.id} — ${totalStr}!`;
+    const message = bodyLines.join("\n");
+    const panelUrl = getPanelUrl();
+    const validPublicPanelUrl =
+      panelUrl && panelUrl.startsWith("https://") && !panelUrl.includes("127.0.0.1") && !panelUrl.includes("localhost")
+        ? panelUrl
+        : "";
+
+    // 1. Publicação oficial JSON (suporta priority: 5 numérico, delay no servidor e botão de ação;
+    //    sem keepalive:true que pode falhar silenciosamente no iOS Safari em requisições cross-origin)
+    const jsonPayload = {
+      topic,
+      title,
+      message,
+      priority: 5,
+      tags: ["rotating_light", "icecream", "moneybag"]
+    };
+    if (delayStr) jsonPayload.delay = delayStr;
+    if (validPublicPanelUrl) {
+      jsonPayload.click = validPublicPanelUrl;
+      jsonPayload.actions = [{ action: "view", label: "Abrir Painel", url: validPublicPanelUrl }];
+    }
+
+    try {
+      const res = await fetch("https://ntfy.sh/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(jsonPayload)
+      });
+      if (res.ok) return { ok: true, status: res.status };
+    } catch {}
+
+    // 2. Fallback simples via query parameters (sem preflight CORS)
     const params = new URLSearchParams({
       title,
-      priority: "urgent",
+      priority: "5",
       tags: "rotating_light,icecream,moneybag"
     });
-    const panelUrl = getPanelUrl();
-    if (panelUrl && !panelUrl.includes("127.0.0.1") && !panelUrl.includes("localhost")) {
-      params.set("click", panelUrl);
-    }
+    if (delayStr) params.set("delay", delayStr);
+    if (validPublicPanelUrl) params.set("click", validPublicPanelUrl);
 
     try {
       const res = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}?${params.toString()}`, {
         method: "POST",
-        headers: { "Content-Type": "text/plain; charset=utf-8" },
-        body: bodyLines.join("\n"),
-        keepalive: true
+        body: message
       });
       return { ok: res.ok, status: res.status };
     } catch (err) {

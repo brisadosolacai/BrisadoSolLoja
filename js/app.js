@@ -9,30 +9,122 @@
   const mainEl = document.getElementById("appMain");
   let toastTimer = null;
   let pendingExtraCb = null;
+  let deferredInstallPrompt = null;
 
   // Estados persistentes em memória entre renderizações de cada aba
   const ui = {
     catalog: { category: "todos", search: "", sort: "featured" },
     builder: {
-      line: "trad",
-      sizeKey: "200",
+      line: "supremo",
+      sizeKey: "300",
       qty: 1,
       cremes: ["Açaí"],
-      acompTrad: [],
-      acompGour: [],
-      recheio: [],
+      cobertura: [],
+      acomp: [],
       frutas: [],
-      cobertura: []
+      shakeFlavor: "Morango",
+      withChantilly: true
     },
     premium: {
       cupId: D.PREMIUM_CUPS[0].id,
       cremes: ["Açaí"],
-      extras: [],
+      frutas: [],
+      acomp: [],
       qty: 1
     },
     cartMode: "delivery",
     ordersFilter: "todos"
   };
+
+  function isStandalonePwa() {
+    return (
+      window.matchMedia?.("(display-mode: standalone)")?.matches ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function openInstallAppModal() {
+    const modal = document.getElementById("installAppModal");
+    const body = document.getElementById("installAppModalBody");
+    if (!modal || !body) return;
+    const ua = navigator.userAgent || "";
+    const isIos = /iPhone|iPad|iPod/i.test(ua);
+    const isAndroid = /Android/i.test(ua);
+
+    if (isStandalonePwa()) {
+      body.innerHTML = `
+        <div class="install-guide-box" style="text-align:center;">
+          <p style="font-size:1.05rem;font-weight:800;color:var(--green);margin-bottom:6px;">✅ Aplicativo já instalado!</p>
+          <p style="font-size:0.88rem;color:var(--text-body);">Você já está usando o aplicativo da <strong>Brisa do Sol Açaí</strong> direto na tela inicial do seu celular.</p>
+        </div>
+      `;
+    } else if (isIos) {
+      body.innerHTML = `
+        <div class="install-guide-box">
+          <strong>📱 Como baixar no iPhone / iPad (Safari):</strong>
+          <ol class="install-steps-ol">
+            <li>Toque no botão <strong>Compartilhar</strong> (ícone de quadrado com seta para cima <strong>⬆️</strong>) na barra inferior do Safari.</li>
+            <li>Role a lista para baixo e toque em <strong>"Adicionar à Tela de Início" ➕</strong>.</li>
+            <li>Toque em <strong>"Adicionar"</strong> no canto superior direito — pronto! O ícone da <strong>Brisa do Sol</strong> já fica no seu celular.</li>
+          </ol>
+        </div>
+      `;
+    } else if (isAndroid) {
+      body.innerHTML = `
+        <div class="install-guide-box">
+          <strong>🤖 Como baixar no Android (Chrome):</strong>
+          <ol class="install-steps-ol">
+            <li>Toque nos <strong>3 pontinhos (⋮)</strong> no canto superior direito do navegador.</li>
+            <li>Toque em <strong>"Instalar aplicativo"</strong> ou <strong>"Adicionar à tela inicial"</strong>.</li>
+            <li>Confirme em <strong>"Instalar"</strong> — pronto! O app da <strong>Brisa do Sol Açaí</strong> aparecerá junto com seus outros aplicativos.</li>
+          </ol>
+        </div>
+      `;
+    } else {
+      body.innerHTML = `
+        <div class="install-guide-box">
+          <strong>💻 Como instalar no Computador ou Celular:</strong>
+          <ol class="install-steps-ol">
+            <li><strong>No Chrome / Edge (PC):</strong> clique no ícone de instalação (<strong>⊕</strong>) na barra de endereço ao lado da estrela de favoritos e clique em <strong>Instalar</strong>.</li>
+            <li><strong>No Android:</strong> abra este link no Chrome → menu <strong>(⋮)</strong> → <strong>Instalar aplicativo</strong>.</li>
+            <li><strong>No iPhone:</strong> abra no Safari → botão <strong>Compartilhar (⬆️)</strong> → <strong>Adicionar à Tela de Início</strong>.</li>
+          </ol>
+        </div>
+      `;
+    }
+
+    modal.classList.remove("hidden");
+    document.body.classList.add("no-scroll");
+  }
+
+  function closeInstallAppModal() {
+    document.getElementById("installAppModal")?.classList.add("hidden");
+    document.body.classList.remove("no-scroll");
+  }
+
+  async function triggerInstallApp() {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === "accepted") {
+          showToast("App Brisa do Sol Açaí instalado no seu celular!");
+          deferredInstallPrompt = null;
+          updateInstallButtonsVisibility();
+        }
+        return;
+      } catch {}
+    }
+    openInstallAppModal();
+  }
+
+  function updateInstallButtonsVisibility() {
+    const installed = isStandalonePwa();
+    const topBtn = document.getElementById("topInstallAppBtn");
+    if (topBtn) topBtn.classList.toggle("hidden", installed);
+    const homeBanner = document.getElementById("homeInstallBanner");
+    if (homeBanner) homeBanner.classList.toggle("hidden", installed);
+  }
 
   // =========================================================================
   // Utilidades UI: Toast, Máscara de Telefone, Modais e Drawer
@@ -396,7 +488,7 @@
     const orders = S.getOrders();
     const lastOrder = orders[0] || null;
     const premiumItems = D.CATALOG.filter((p) => p.category === "premium");
-    const bestSellers = ["trad-300", "gour-500", "garrafa-400", "milkshake-400"]
+    const bestSellers = ["supremo-300", "supremo-500", "garrafa-400", "milkshake-400"]
       .map((id) => D.CATALOG.find((p) => p.id === id))
       .filter(Boolean);
 
@@ -442,31 +534,27 @@
         <section class="hero-banner">
           <div class="container hero-grid">
             <div>
-              <div class="eyebrow-rule">Sabor que vem da Praia</div>
-              <h1 class="hero-title">Açaí <span>Artesanal</span> &amp; Copos <span>Trufados</span></h1>
+              <div class="eyebrow-rule">Seu açaí, do seu jeito!</div>
+              <h1 class="hero-title">Brisa <span>Supremo</span> &amp; Copos <span>Trufados</span></h1>
               <p class="hero-subtitle">
-                Peça pelo nosso aplicativo web: monte seu Açaí Tradicional ou Gourmet, escolha um Copo Trufado da <strong>Linha Premium 400ml</strong> e acompanhe todos os seus pedidos na sua conta.
+                <strong>Uma única linha, infinitas possibilidades!</strong> Monte seu <strong>Brisa Supremo</strong> (200/300/500 ml), peça <strong>Açaí na Garrafa</strong> (400/500 ml), <strong>Copo Trufado 400 ml</strong> ou <strong>Milk-Shake</strong> com Chantilly!
               </p>
               <div class="hero-cta-row">
-                <a href="#cardapio" class="btn btn-purple btn-lg">Explorar Cardápio →</a>
-                <a href="#montar" class="btn btn-pink btn-lg">Montar meu Açaí</a>
+                <a href="#montar/supremo/300" class="btn btn-purple btn-lg">Montar Brisa Supremo →</a>
+                <a href="#cardapio" class="btn btn-pink btn-lg">Ver Cardápio</a>
               </div>
               <div class="hero-trust-strip">
-                <div class="hero-stat"><strong>A partir de R$ 8,00</strong><span>Isopor 200ml, 300ml e 500ml</span></div>
-                <div class="hero-stat"><strong>10 Sabores de Creme</strong><span>Acréscimos por R$ 2,00</span></div>
-                <div class="hero-stat"><strong>Retirada ou Delivery</strong><span>Pedidos salvos na conta</span></div>
+                <div class="hero-stat"><strong>A partir de R$ 10,00</strong><span>Brisa Supremo 200/300/500ml</span></div>
+                <div class="hero-stat"><strong>10 Cremes + 15 Acomp.</strong><span>Recheios, caldas e frutas</span></div>
+                <div class="hero-stat"><strong>Pix &amp; WhatsApp</strong><span>(84) 99452-7534 • @brisadosolcai</span></div>
               </div>
             </div>
             <div class="hero-visual">
               <div class="hero-image-card">
-                <img src="assets/images/hero-acai-splash.jpg" alt="Copo de Açaí artesanal Brisa do Sol">
+                <img src="assets/images/hero-acai-splash.jpg" alt="Brisa Supremo — Brisa do Sol Açaí">
                 <div class="hero-float-badge badge-top">
                   <span class="float-badge-icon">★</span>
-                  <div><strong>Linha Premium</strong><span>Copo Trufado 400ml</span></div>
-                </div>
-                <div class="hero-float-badge badge-bottom">
-                  <span class="float-badge-icon purple">✓</span>
-                  <div><strong>Histórico de Pedidos</strong><span>Repita em 1 clique</span></div>
+                  <div><strong>Brisa Supremo</strong><span>200ml • 300ml • 500ml</span></div>
                 </div>
               </div>
             </div>
@@ -476,12 +564,28 @@
           </svg>
         </section>
 
-        <!-- Categorias -->
+        <!-- Banner Baixar Aplicativo no Celular -->
+        <section class="section-tight section-white ${isStandalonePwa() ? "hidden" : ""}" id="homeInstallBanner" style="padding-bottom:0;">
+          <div class="container">
+            <div class="pwa-download-banner">
+              <div class="pwa-download-left">
+                <img src="assets/images/icon-192.png" alt="Ícone App Brisa do Sol Açaí" class="pwa-banner-icon">
+                <div>
+                  <strong>📲 Baixe o App da Brisa do Sol no seu celular!</strong>
+                  <p>Peça muito mais rápido direto da tela inicial — grátis, leve e sem ocupar memória (Android e iPhone).</p>
+                </div>
+              </div>
+              <button type="button" class="btn btn-pink" id="homeInstallAppBtn">📲 Baixar App Grátis</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Categorias (4 Linhas Oficiais) -->
         <section class="section section-white">
           <div class="container">
             <div class="section-heading">
               <h2>Explore Nossas <span>Categorias</span></h2>
-              <p>Escolha a sua linha preferida e personalize cada detalhe do seu pedido.</p>
+              <p>Brisa Supremo no pote térmico, Copos Trufados 400 ml, Açaí na Garrafa (400 e 500 ml) e Milk-Shake com Chantilly.</p>
             </div>
             <div class="categories-grid">
               ${D.CATEGORIES.map(
@@ -499,18 +603,44 @@
           </div>
         </section>
 
+        <!-- Resumo Geral dos Produtos e Valores -->
+        <section class="section-tight section-pastel">
+          <div class="container">
+            <div class="section-heading" style="margin-bottom:24px;">
+              <h2>Tabela de <span>Preços</span></h2>
+              <p>Clique em qualquer produto para personalizar o seu pedido agora mesmo.</p>
+            </div>
+            <div class="price-summary-card">
+              ${D.PRICE_SUMMARY.map(
+                (row) => `
+                <a href="${row.route}" class="price-summary-row">
+                  <div class="ps-left">
+                    <strong>${S.escapeHtml(row.product)}</strong>
+                    <span class="ps-size">${S.escapeHtml(row.size)}</span>
+                  </div>
+                  <div class="ps-right">
+                    <strong>${S.money(row.price)}</strong>
+                    <span class="ps-go">Pedir →</span>
+                  </div>
+                </a>
+              `
+              ).join("")}
+            </div>
+          </div>
+        </section>
+
         <!-- Linha Premium -->
-        <section class="section section-pastel">
+        <section class="section section-white">
           <div class="container">
             <div class="section-heading">
               <h2>Linha Premium <span>Copo Trufado</span></h2>
-              <p>5 sabores exclusivos de 400 ml generosamente trufados. Escolha até 2 sabores de creme à sua vontade por copo — pronta entrega!</p>
+              <p>Copo Trufado 400 ml por <strong>R$ 22,00</strong>: Trufado (recheio) + 2 Cremes + 1 Fruta + 1 Acompanhamento inclusos!</p>
             </div>
             <div class="products-grid-5" id="homePremiumGrid">
               ${premiumItems.map(renderProductCard).join("")}
             </div>
             <div style="text-align:center;margin-top:30px;">
-              <a href="#premium" class="btn btn-purple">Escolher Sabores &amp; Cremes da Linha Premium →</a>
+              <a href="#premium" class="btn btn-purple">Montar meu Copo Trufado 400 ml →</a>
             </div>
           </div>
         </section>
@@ -519,13 +649,13 @@
         <section class="promo-purple-band">
           <div class="container promo-grid">
             <div>
-              <span class="promo-tag">✦ Exclusivo Brisa do Sol</span>
-              <h2>Tentação de <span>Pistache</span> &amp; Copos Trufados!</h2>
-              <p>Ferrero Rocher, Supremo Maracujá, Leitinho Gold, Delícia de Abacaxi (R$ 22,00) e Tentação de Pistache (R$ 25,00). Peça agora e acumule seus pedidos na sua conta!</p>
-              <a href="#premium/tentacao-de-pistache" class="btn btn-pink btn-lg">Pedir Tentação de Pistache →</a>
+              <span class="promo-tag">✦ Seu açaí, do seu jeito!</span>
+              <h2>Milk-Shake <span>400 ml</span> com <span>Chantilly</span>!</h2>
+              <p>Servido no copo de 400 ml com tampa bolha por apenas <strong>R$ 17,00</strong>! Escolha entre <strong>todos os 10 cremes disponíveis</strong> ou Morango, Chocolate e Maltine — acompanha Chantilly!</p>
+              <a href="#montar/milkshake/400" class="btn btn-pink btn-lg">Pedir Milk-Shake 400 ml →</a>
             </div>
             <div class="promo-image-frame">
-              <img src="assets/images/premium-pistache.jpg" alt="Copo Trufado Tentação de Pistache 400ml" loading="lazy">
+              <img src="assets/images/milkshake.jpg" alt="Milk-Shake 400 ml com tampa bolha e chantilly" loading="lazy">
             </div>
           </div>
         </section>
@@ -534,8 +664,8 @@
         <section class="section section-white">
           <div class="container">
             <div class="section-heading">
-              <h2>Mais <span>Pedidos</span> da Casa</h2>
-              <p>Combos no isopor térmico, Açaí na Garrafa (400 ml e 500 ml) e Milk Shake na Garrafa feitos na hora.</p>
+              <h2>Mais <span>Pedidos</span> da Loja</h2>
+              <p>Brisa Supremo, Açaí na Garrafa e Milk-Shake 400 ml — personalize tudo do seu jeito.</p>
             </div>
             <div class="products-grid-4" id="homeBestGrid">
               ${bestSellers.map(renderProductCard).join("")}
@@ -550,8 +680,10 @@
     const regBtn = document.getElementById("homeOpenRegisterBtn");
     const logBtn = document.getElementById("homeOpenLoginBtn");
     const repBtn = document.getElementById("homeRepeatLastBtn");
+    const instBtn = document.getElementById("homeInstallAppBtn");
     if (regBtn) regBtn.addEventListener("click", () => openAuthModal("register"));
     if (logBtn) logBtn.addEventListener("click", () => openAuthModal("login"));
+    if (instBtn) instBtn.addEventListener("click", triggerInstallApp);
     if (repBtn && lastOrder) {
       repBtn.addEventListener("click", () => {
         S.reorderItems(lastOrder.id);
@@ -565,16 +697,18 @@
   // VIEW 2: CARDÁPIO (#cardapio)
   // =========================================================================
   function renderCatalogView(initialCat) {
-    if (initialCat && ["todos", "premium", "tradicional", "gourmet", "especiais"].includes(initialCat)) {
-      ui.catalog.category = initialCat;
+    if (initialCat) {
+      if (["tradicional", "gourmet"].includes(initialCat)) ui.catalog.category = "supremo";
+      else if (initialCat === "especiais") ui.catalog.category = "garrafa";
+      else if (["todos", "supremo", "premium", "garrafa", "milkshake"].includes(initialCat)) ui.catalog.category = initialCat;
     }
 
     const cats = [
       { id: "todos", label: `Todos (${D.CATALOG.length})` },
+      { id: "supremo", label: "Brisa Supremo (3)" },
       { id: "premium", label: "Linha Premium (5)" },
-      { id: "tradicional", label: "Açaí Tradicional (3)" },
-      { id: "gourmet", label: "Açaí Gourmet (3)" },
-      { id: "especiais", label: "Garrafas & Milk Shake (4)" }
+      { id: "garrafa", label: "Açaí na Garrafa (2)" },
+      { id: "milkshake", label: "Milk-Shake 400 ml (1)" }
     ];
 
     mainEl.innerHTML = `
@@ -658,17 +792,34 @@
   }
 
   // =========================================================================
-  // VIEW 3: MONTAR AÇAÍ (#montar)
+  // VIEW 3: MONTE SEU BRISA SUPREMO & MILK-SHAKE (#montar)
   // =========================================================================
   const BUILDER_META = {
-    trad: { title: "Açaí Tradicional", desc: "Servido no pote térmico de isopor (200 ml, 300 ml ou 500 ml). Escolha seus cremes, acompanhamentos tradicionais e cobertura inclusa.", image: "assets/images/isopor-trad-300.jpg", tileBg: "#F7F2F7" },
-    gour: { title: "Açaí Gourmet", desc: "Servido no pote térmico de isopor com acompanhamentos tradicionais e gourmet, 1 recheio nobre (Pistache ou Chocolate de avelã), 1 cobertura e 1 fruta fresca.", image: "assets/images/acai-gourmet.jpg", tileBg: "#FFFAF4" },
-    garrafa: { title: "Açaí na Garrafa", desc: "Garrafas de 400 ml (R$ 13,00) ou 500 ml (R$ 16,00) com até 2 sabores de creme à escolha + leite em pó + leite condensado!", image: "assets/images/acai-garrafa.jpg", tileBg: "#F7F2F7" },
-    milkshake: { title: "Milk Shake na Garrafa", desc: "Servido na garrafa de 400 ml (R$ 13,00) ou 500 ml (R$ 16,00)! Escolha até 2 sabores de creme e sua cobertura preferida.", image: "assets/images/milkshake.jpg", tileBg: "#FFEEEE" }
+    supremo: {
+      title: "Brisa Supremo",
+      tagline: "Uma única linha, infinitas possibilidades!",
+      desc: "Pote térmico de isopor (200 ml, 300 ml ou 500 ml) com 2 cremes, 1 recheio ou calda, até 3 acompanhamentos e 1 fruta inclusos!",
+      image: "assets/images/acai-gourmet.jpg",
+      tileBg: "#FFFAF4"
+    },
+    garrafa: {
+      title: "Açaí na Garrafa",
+      tagline: "400 ml (R$ 13,00) ou 500 ml (R$ 16,00)",
+      desc: "Garrafas de 400 ml ou 500 ml com até 2 sabores de creme à sua escolha + leite em pó + leite condensado já inclusos!",
+      image: "assets/images/acai-garrafa.jpg",
+      tileBg: "#F7F2F7"
+    },
+    milkshake: {
+      title: "Milk-Shake",
+      tagline: "Copo 400 ml com tampa bolha • Acompanha Chantilly!",
+      desc: "Servido no copo de 400 ml com tampa bolha por R$ 17,00! Escolha entre todos os 10 cremes disponíveis ou os sabores clássicos (Morango, Chocolate e Maltine) — já acompanha Chantilly!",
+      image: "assets/images/milkshake.jpg",
+      tileBg: "#FFEEEE"
+    }
   };
 
   function getBuilderSize() {
-    const list = D.BUILDER_SIZES[ui.builder.line] || D.BUILDER_SIZES.trad;
+    const list = D.BUILDER_SIZES[ui.builder.line] || D.BUILDER_SIZES.supremo;
     return list.find((s) => s.sizeKey === ui.builder.sizeKey) || list[0];
   }
 
@@ -683,38 +834,30 @@
     const base = s.price;
     let extra = 0;
 
-    if (b.line === "trad") {
+    if (b.line === "supremo") {
       extra += Math.max(0, b.cremes.length - lim.cremes);
-      extra += Math.max(0, b.acompTrad.length - lim.acomp);
-      extra += b.acompGour.length + b.recheio.length + b.frutas.length;
       extra += Math.max(0, b.cobertura.length - lim.cobertura);
-    } else if (b.line === "gour") {
-      extra += Math.max(0, b.cremes.length - lim.cremes);
-      extra += Math.max(0, b.acompTrad.length + b.acompGour.length - lim.acomp);
-      extra += Math.max(0, b.recheio.length - lim.recheio);
+      extra += Math.max(0, b.acomp.length - lim.acomp);
       extra += Math.max(0, b.frutas.length - lim.frutas);
-      extra += Math.max(0, b.cobertura.length - lim.cobertura);
-    } else if (b.line === "milkshake") {
-      extra += Math.max(0, b.cremes.length - lim.cremes) + Math.max(0, b.cobertura.length - lim.cobertura);
-    } else {
-      // Açaí na Garrafa (400/500 ml): até 2 cremes inclusos + leite em pó + leite condensado
+    } else if (b.line === "garrafa") {
       extra += Math.max(0, b.cremes.length - lim.cremes);
-      extra += b.acompTrad.length + b.acompGour.length + b.recheio.length + b.frutas.length + b.cobertura.length;
     }
 
     return { base, extraCount: extra, extraTotal: extra * D.STORE.extraPrice, unitPrice: base + extra * D.STORE.extraPrice };
   }
 
   function renderBuilderView(p1, p2) {
-    if (p1 && ["trad", "gour", "garrafa", "milkshake"].includes(p1) && ui.builder.line !== p1) {
-      ui.builder.line = p1;
-      ui.builder.sizeKey = p1 === "garrafa" || p1 === "milkshake" ? "400" : "200";
-      ui.builder.acompTrad = [];
-      ui.builder.acompGour = [];
-      ui.builder.recheio = [];
-      ui.builder.frutas = [];
-      ui.builder.cobertura = [];
+    let normalizedLine = p1;
+    if (["trad", "gour"].includes(p1)) normalizedLine = "supremo";
+    if (normalizedLine && ["supremo", "garrafa", "milkshake"].includes(normalizedLine) && ui.builder.line !== normalizedLine) {
+      ui.builder.line = normalizedLine;
+      ui.builder.sizeKey = normalizedLine === "supremo" ? "300" : "400";
       ui.builder.cremes = ["Açaí"];
+      ui.builder.cobertura = [];
+      ui.builder.acomp = [];
+      ui.builder.frutas = [];
+      ui.builder.shakeFlavor = "Morango";
+      ui.builder.withChantilly = true;
     }
     const validSizesForLine = (D.BUILDER_SIZES[ui.builder.line] || []).map((s) => s.sizeKey);
     if (p2 && validSizesForLine.includes(p2)) {
@@ -728,33 +871,42 @@
     const sizeObj = getBuilderSize();
     const limits = getBuilderLimits();
     const pricing = calcBuilderPricing();
-    const isCup = b.line === "trad" || b.line === "gour";
+    const isSupremo = b.line === "supremo";
     const isGarrafa = b.line === "garrafa";
     const isShake = b.line === "milkshake";
 
     function buildDetails() {
       const lines = [];
+      if (isShake) {
+        lines.push(`Sabor / Creme: ${b.shakeFlavor}`);
+        lines.push("Embalagem: Copo 400 ml com tampa bolha");
+        lines.push(b.withChantilly ? "Chantilly: Sim (incluso)" : "Chantilly: Sem chantilly");
+        return lines;
+      }
+      if (isGarrafa) {
+        if (b.cremes.length) lines.push(`Cremes: ${b.cremes.join(", ")}`);
+        lines.push("Inclusos: Leite em pó e Leite condensado");
+        if (pricing.extraCount > 0) lines.push(`Acréscimos (${pricing.extraCount}x R$ 2,00): + ${S.money(pricing.extraTotal)}`);
+        return lines;
+      }
       if (b.cremes.length) lines.push(`Cremes: ${b.cremes.join(", ")}`);
-      if (isGarrafa) lines.push("Base inclusa: Leite em Pó + Leite Condensado");
-      const allAcomp = [...b.acompTrad, ...b.acompGour];
-      if (allAcomp.length) lines.push(`Acompanhamentos: ${allAcomp.join(", ")}`);
-      if (b.recheio.length) lines.push(`Recheio: ${b.recheio.join(", ")}`);
-      if (b.frutas.length) lines.push(`Frutas: ${b.frutas.join(", ")}`);
-      if (b.cobertura.length) lines.push(`Cobertura: ${b.cobertura.join(", ")}`);
+      if (b.cobertura.length) lines.push(`Recheio / Calda: ${b.cobertura.join(", ")}`);
+      if (b.acomp.length) lines.push(`Acompanhamentos: ${b.acomp.join(", ")}`);
+      if (b.frutas.length) lines.push(`Fruta: ${b.frutas.join(", ")}`);
       if (pricing.extraCount > 0) lines.push(`Acréscimos (${pricing.extraCount}x R$ 2,00): + ${S.money(pricing.extraTotal)}`);
       return lines;
     }
 
-    const chipHtml = (list, group, isExtraFn, alwaysPaid) =>
+    const chipHtml = (list, group, limitNum) =>
       list
         .map((item) => {
           const idx = b[group].indexOf(item);
           const sel = idx !== -1;
-          const isEx = sel && isExtraFn(idx);
+          const isEx = sel && idx >= limitNum;
           return `
             <button type="button" class="ing-chip ${sel ? "selected" : ""} ${isEx ? "is-extra" : ""}" data-bg="${group}" data-bi="${S.escapeHtml(item)}">
               <span>${S.escapeHtml(item)}</span>
-              ${(!sel && alwaysPaid) || isEx ? `<span class="chip-tag">+ R$ 2</span>` : ""}
+              ${isEx ? `<span class="chip-tag">+ R$ 2</span>` : ""}
             </button>
           `;
         })
@@ -767,23 +919,24 @@
       <div class="app-view">
         <section class="sub-banner">
           <div class="container">
-            <h1>Montar seu Pedido</h1>
-            <nav class="breadcrumb-pill"><a href="#inicio">Início</a><span class="sep">/</span><span>Montar Açaí &amp; Garrafas</span></nav>
+            <h1>${isSupremo ? "Monte seu Brisa Supremo" : isGarrafa ? "Açaí na Garrafa" : "Milk-Shake 400 ml"}</h1>
+            <nav class="breadcrumb-pill"><a href="#inicio">Início</a><span class="sep">/</span><span>${isSupremo ? "Brisa Supremo" : isGarrafa ? "Açaí na Garrafa" : "Milk-Shake"}</span></nav>
           </div>
         </section>
         <section class="section-tight section-white">
           <div class="container">
             <div class="filter-pills-row" style="margin-bottom:28px;">
-              ${["trad", "gour", "garrafa", "milkshake"]
+              ${["supremo", "garrafa", "milkshake"]
                 .map((key) => `<button type="button" class="filter-pill ${b.line === key ? "active" : ""}" data-bline="${key}">${BUILDER_META[key].title}</button>`)
                 .join("")}
+              <a href="#premium" class="filter-pill">👑 Linha Premium (Copo Trufado)</a>
             </div>
 
             <div class="single-product-grid">
               <div class="gallery-sticky">
                 <div class="gallery-shell">
                   <div class="gallery-thumbs">
-                    ${["trad", "gour", "garrafa", "milkshake"]
+                    ${["supremo", "garrafa", "milkshake"]
                       .map((key) => `<button type="button" class="thumb-tab ${b.line === key ? "active" : ""}" data-bline="${key}"><img src="${BUILDER_META[key].image}" alt="${BUILDER_META[key].title}"></button>`)
                       .join("")}
                   </div>
@@ -809,94 +962,150 @@
 
               <div>
                 <h2 style="font-size:1.9rem;font-weight:800;margin-bottom:6px;">${meta.title} — ${sizeObj.size}</h2>
-                <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px;">
+                <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
                   <strong style="font-size:1.75rem;color:var(--purple);">${S.money(pricing.unitPrice)}</strong>
-                  <span style="font-size:0.84rem;color:var(--pink);font-weight:700;">• Acréscimo de qualquer ingrediente: R$ 2,00</span>
+                  <span style="font-size:0.86rem;color:var(--pink);font-weight:700;">• ${meta.tagline}</span>
                 </div>
-                <p style="color:var(--text-body);font-size:0.93rem;margin-bottom:18px;">${meta.desc}</p>
-
-                <div class="config-block">
-                  <div class="config-block-head">
-                    <h3>Escolha o Tamanho ${isCup ? "(Embalagem de Isopor)" : "(Garrafa)"}</h3>
-                    <span class="limit-badge">${isCup ? "200 ml • 300 ml • 500 ml" : "400 ml • 500 ml"}</span>
-                  </div>
-                  <div class="size-options-grid" style="${sizesForLine.length === 2 ? "grid-template-columns:repeat(2,minmax(0,1fr));" : ""}">
-                    ${sizesForLine
-                      .map(
-                        (s) => `
-                      <button type="button" class="size-option-btn ${s.sizeKey === b.sizeKey ? "selected" : ""}" data-bsize="${s.sizeKey}">
-                        <span class="size-ml">${s.size}</span>
-                        <span class="size-price">${S.money(s.price)}</span>
-                        <span class="size-rules">${s.summary}</span>
-                      </button>
-                    `
-                      )
-                      .join("")}
-                  </div>
-                  ${
-                    isCup
-                      ? `<div style="margin-top:14px;border-radius:16px;overflow:hidden;border:1px solid var(--border);background:var(--bg-soft);">
-                          <img src="assets/images/embalagens-tamanhos.jpg" alt="Comparativo de tamanhos das embalagens térmicas de isopor: 200 ml, 300 ml e 500 ml" style="width:100%;max-height:170px;object-fit:cover;">
-                        </div>`
-                      : ""
-                  }
-                </div>
+                <p style="color:var(--text-body);font-size:0.95rem;margin-bottom:18px;">${meta.desc}</p>
 
                 ${
-                  isGarrafa
-                    ? `<div class="obs-banner" style="margin-bottom:14px;"><span class="obs-icon">✓</span><div><strong>Açaí na Garrafa (${sizeObj.size}):</strong> Escolha até <strong>2 sabores de creme</strong> inclusos! Leite em Pó e Leite Condensado já vão na receita.</div></div>`
-                    : ""
-                }
-
-                <div class="config-block">
-                  <div class="config-block-head">
-                    <h3>1. Escolha o seu Creme</h3>
-                    <span class="limit-badge ${b.cremes.length > limits.cremes ? "over" : ""}">${b.cremes.length} / ${limits.cremes} incluso(s)</span>
-                  </div>
-                  <div class="chips-wrap">${chipHtml(D.CREAMS, "cremes", (idx) => idx >= limits.cremes, false)}</div>
-                </div>
-
-                ${
-                  !isShake
+                  isSupremo
                     ? `
                   <div class="config-block">
                     <div class="config-block-head">
-                      <h3>2. Acompanhamentos</h3>
-                      <span class="limit-badge ${(b.line === "gour" ? b.acompTrad.length + b.acompGour.length > limits.acomp : b.acompTrad.length > limits.acomp || b.acompGour.length > 0) ? "over" : ""}">
-                        ${b.line === "gour" ? `${b.acompTrad.length + b.acompGour.length} / ${limits.acomp} inclusos` : b.line === "trad" ? `${b.acompTrad.length} / ${limits.acomp} trad. inclusos` : "Extras (+ R$ 2,00)"}
-                      </span>
+                      <h3>Escolha o Tamanho (Embalagem de Isopor)</h3>
+                      <span class="limit-badge">200 ml • 300 ml • 500 ml</span>
                     </div>
-                    <p class="sub-group-label">Tradicional</p>
-                    <div class="chips-wrap">${chipHtml(D.TOPPINGS_TRAD, "acompTrad", (idx) => (isGarrafa ? true : idx >= limits.acomp), isGarrafa)}</div>
-                    <p class="sub-group-label">${b.line === "gour" ? "Gourmet (inclusos no limite)" : "Gourmet (+ R$ 2,00 cada)"}</p>
-                    <div class="chips-wrap">${chipHtml(D.TOPPINGS_GOURMET, "acompGour", (idx) => (b.line === "gour" ? b.acompTrad.length + idx >= limits.acomp : true), b.line !== "gour")}</div>
+                    <div class="size-options-grid">
+                      ${sizesForLine
+                        .map(
+                          (s) => `
+                        <button type="button" class="size-option-btn ${s.sizeKey === b.sizeKey ? "selected" : ""}" data-bsize="${s.sizeKey}">
+                          <span class="size-ml">${s.size}</span>
+                          <span class="size-price">${S.money(s.price)}</span>
+                          <span class="size-rules">2 cremes • 3 acomp. • 1 cob. • 1 fruta</span>
+                        </button>
+                      `
+                        )
+                        .join("")}
+                    </div>
+                    <div style="margin-top:14px;border-radius:16px;overflow:hidden;border:1px solid var(--border);background:var(--bg-soft);">
+                      <img src="assets/images/embalagens-tamanhos.jpg" alt="Comparativo de tamanhos das embalagens térmicas de isopor: 200 ml, 300 ml e 500 ml" style="width:100%;max-height:170px;object-fit:cover;">
+                    </div>
                   </div>
 
                   <div class="config-block">
                     <div class="config-block-head">
-                      <h3>3. Adicionais — Recheio (Gourmet)</h3>
-                      <span class="limit-badge ${b.recheio.length > limits.recheio ? "over" : ""}">${limits.recheio ? `${b.recheio.length} / ${limits.recheio} incluso` : "Opcional (+ R$ 2,00)"}</span>
+                      <h3>1. Escolha seu Creme</h3>
+                      <span class="limit-badge ${b.cremes.length > limits.cremes ? "over" : ""}">${b.cremes.length} / ${limits.cremes} inclusos</span>
                     </div>
-                    <div class="chips-wrap">${chipHtml(D.FILLINGS, "recheio", (idx) => idx >= limits.recheio, limits.recheio === 0)}</div>
+                    <div class="chips-wrap">${chipHtml(D.CREAMS, "cremes", limits.cremes)}</div>
                   </div>
 
                   <div class="config-block">
                     <div class="config-block-head">
-                      <h3>Frutas Frescas</h3>
-                      <span class="limit-badge ${b.frutas.length > limits.frutas ? "over" : ""}">${limits.frutas ? `${b.frutas.length} / ${limits.frutas} inclusa` : "Opcional (+ R$ 2,00)"}</span>
+                      <h3>2. Escolha seu Recheio ou Calda</h3>
+                      <span class="limit-badge ${b.cobertura.length > limits.cobertura ? "over" : ""}">${b.cobertura.length} / ${limits.cobertura} incluso</span>
                     </div>
-                    <div class="chips-wrap">${chipHtml(D.FRUITS, "frutas", (idx) => idx >= limits.frutas, limits.frutas === 0)}</div>
-                  </div>`
-                    : ""
+                    <div class="chips-wrap">${chipHtml(D.FILLINGS_AND_SYRUPS, "cobertura", limits.cobertura)}</div>
+                  </div>
+
+                  <div class="config-block">
+                    <div class="config-block-head">
+                      <h3>3. Escolha seus Acompanhamentos</h3>
+                      <span class="limit-badge ${b.acomp.length > limits.acomp ? "over" : ""}">${b.acomp.length} / ${limits.acomp} inclusos</span>
+                    </div>
+                    <div class="chips-wrap">${chipHtml(D.TOPPINGS, "acomp", limits.acomp)}</div>
+                  </div>
+
+                  <div class="config-block">
+                    <div class="config-block-head">
+                      <h3>4. Escolha sua Fruta</h3>
+                      <span class="limit-badge ${b.frutas.length > limits.frutas ? "over" : ""}">${b.frutas.length} / ${limits.frutas} inclusa</span>
+                    </div>
+                    <div class="chips-wrap">${chipHtml(D.FRUITS, "frutas", limits.frutas)}</div>
+                  </div>
+                `
+                    : isGarrafa
+                    ? `
+                  <div class="obs-banner" style="margin-bottom:16px;">
+                    <span class="obs-icon">🍶</span>
+                    <div><strong>Açaí na Garrafa (400 ml ou 500 ml):</strong> Escolha até <strong>2 sabores de creme</strong> — já acompanha <strong>Leite em pó</strong> e <strong>Leite condensado</strong> inclusos!</div>
+                  </div>
+
+                  <div class="config-block">
+                    <div class="config-block-head">
+                      <h3>1. Escolha o Tamanho da Garrafa</h3>
+                      <span class="limit-badge">400 ml • 500 ml</span>
+                    </div>
+                    <div class="size-options-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+                      ${sizesForLine
+                        .map(
+                          (s) => `
+                        <button type="button" class="size-option-btn ${s.sizeKey === b.sizeKey ? "selected" : ""}" data-bsize="${s.sizeKey}">
+                          <span class="size-ml">${s.size}</span>
+                          <span class="size-price">${S.money(s.price)}</span>
+                          <span class="size-rules">Até 2 cremes • Leite em pó • Leite cond.</span>
+                        </button>
+                      `
+                        )
+                        .join("")}
+                    </div>
+                  </div>
+
+                  <div class="config-block">
+                    <div class="config-block-head">
+                      <h3>2. Escolha seus Cremes (até 2 inclusos)</h3>
+                      <span class="limit-badge ${b.cremes.length > limits.cremes ? "over" : ""}">${b.cremes.length} / ${limits.cremes} inclusos</span>
+                    </div>
+                    <div class="chips-wrap">${chipHtml(D.CREAMS, "cremes", limits.cremes)}</div>
+                  </div>
+                `
+                    : `
+                  <div class="obs-banner" style="margin-bottom:16px;">
+                    <span class="obs-icon">🥤</span>
+                    <div><strong>Copo de 400 ml com tampa bolha — R$ 17,00!</strong> Escolha qualquer um dos <strong>${D.CREAMS.length} cremes disponíveis</strong> ou sabores clássicos abaixo. <strong>Acompanha Chantilly!</strong></div>
+                  </div>
+
+                  <div class="config-block">
+                    <div class="config-block-head">
+                      <h3>1. Escolha seu Creme ou Sabor</h3>
+                      <span class="limit-badge">${D.CREAMS.length + D.MILKSHAKE_FLAVORS.length} Opções</span>
+                    </div>
+                    <div class="sub-group-label" style="margin-top:0;">Todos os Cremes Disponíveis (${D.CREAMS.length})</div>
+                    <div class="chips-wrap" style="margin-bottom:14px;">
+                      ${D.CREAMS.map(
+                        (cr) => `
+                        <button type="button" class="ing-chip ${b.shakeFlavor === cr ? "selected" : ""}" data-shake-flavor="${S.escapeHtml(cr)}">
+                          <span>${S.escapeHtml(cr)}</span>
+                        </button>
+                      `
+                      ).join("")}
+                    </div>
+                    <div class="sub-group-label">Sabores Clássicos de Milk-Shake (${D.MILKSHAKE_FLAVORS.length})</div>
+                    <div class="chips-wrap">
+                      ${D.MILKSHAKE_FLAVORS.map(
+                        (fl) => `
+                        <button type="button" class="ing-chip ${b.shakeFlavor === fl ? "selected" : ""}" data-shake-flavor="${S.escapeHtml(fl)}">
+                          <span>${S.escapeHtml(fl)}</span>
+                        </button>
+                      `
+                      ).join("")}
+                    </div>
+                  </div>
+
+                  <div class="config-block">
+                    <div class="config-block-head">
+                      <h3>2. Chantilly</h3>
+                      <span class="limit-badge">Incluso</span>
+                    </div>
+                    <div class="chips-wrap">
+                      <button type="button" class="ing-chip ${b.withChantilly ? "selected" : ""}" data-shake-chantilly="1"><span>✓ Com Chantilly (Incluso!)</span></button>
+                      <button type="button" class="ing-chip ${!b.withChantilly ? "selected" : ""}" data-shake-chantilly="0"><span>Sem Chantilly</span></button>
+                    </div>
+                  </div>
+                `
                 }
-
-                <div class="config-block">
-                  <div class="config-block-head">
-                    <h3>Coberturas / Caldas</h3>
-                    <span class="limit-badge ${b.cobertura.length > limits.cobertura ? "over" : ""}">${limits.cobertura ? `${b.cobertura.length} / ${limits.cobertura} inclusa` : "Opcional (+ R$ 2,00)"}</span>
-                  </div>
-                  <div class="chips-wrap">${chipHtml(D.SYRUPS, "cobertura", (idx) => idx >= limits.cobertura, limits.cobertura === 0)}</div>
-                </div>
 
                 <div class="add-bar">
                   <div class="qty-pill">
@@ -919,14 +1128,14 @@
       btn.addEventListener("click", () => {
         const nextLine = btn.dataset.bline;
         ui.builder.line = nextLine;
-        ui.builder.sizeKey = nextLine === "garrafa" || nextLine === "milkshake" ? "400" : "200";
+        ui.builder.sizeKey = nextLine === "supremo" ? "300" : "400";
         ui.builder.qty = 1;
-        ui.builder.acompTrad = [];
-        ui.builder.acompGour = [];
-        ui.builder.recheio = [];
-        ui.builder.frutas = [];
-        ui.builder.cobertura = [];
         ui.builder.cremes = ["Açaí"];
+        ui.builder.cobertura = [];
+        ui.builder.acomp = [];
+        ui.builder.frutas = [];
+        ui.builder.shakeFlavor = "Morango";
+        ui.builder.withChantilly = true;
         renderBuilderView();
       });
     });
@@ -934,6 +1143,20 @@
     mainEl.querySelectorAll("[data-bsize]").forEach((btn) => {
       btn.addEventListener("click", () => {
         ui.builder.sizeKey = btn.dataset.bsize;
+        renderBuilderView();
+      });
+    });
+
+    mainEl.querySelectorAll("[data-shake-flavor]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        b.shakeFlavor = btn.dataset.shakeFlavor;
+        renderBuilderView();
+      });
+    });
+
+    mainEl.querySelectorAll("[data-shake-chantilly]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        b.withChantilly = btn.dataset.shakeChantilly === "1";
         renderBuilderView();
       });
     });
@@ -948,18 +1171,10 @@
           return;
         }
         let extraMsg = "";
-        if (grp === "cremes" && b.cremes.length >= limits.cremes) extraMsg = `Limite de ${limits.cremes} creme(s) atingido. Adicionar "${val}" por + R$ 2,00?`;
-        if (grp === "acompTrad") {
-          const used = b.line === "gour" ? b.acompTrad.length + b.acompGour.length : b.acompTrad.length;
-          if (used >= limits.acomp) extraMsg = `Adicionar "${val}" como acréscimo por + R$ 2,00?`;
-        }
-        if (grp === "acompGour") {
-          if (b.line !== "gour") extraMsg = `"${val}" é acompanhamento Gourmet. Adicionar como extra por + R$ 2,00?`;
-          else if (b.acompTrad.length + b.acompGour.length >= limits.acomp) extraMsg = `Limite de acompanhamentos atingido. Adicionar "${val}" por + R$ 2,00?`;
-        }
-        if (grp === "recheio" && (limits.recheio === 0 || b.recheio.length >= limits.recheio)) extraMsg = `Adicionar recheio "${val}" por + R$ 2,00?`;
-        if (grp === "frutas" && (limits.frutas === 0 || b.frutas.length >= limits.frutas)) extraMsg = `Adicionar fruta "${val}" por + R$ 2,00?`;
-        if (grp === "cobertura" && (limits.cobertura === 0 || b.cobertura.length >= limits.cobertura)) extraMsg = `Adicionar cobertura "${val}" por + R$ 2,00?`;
+        if (grp === "cremes" && b.cremes.length >= limits.cremes) extraMsg = `Limite de ${limits.cremes} cremes atingido. Adicionar "${val}" por + R$ 2,00?`;
+        if (grp === "cobertura" && b.cobertura.length >= limits.cobertura) extraMsg = `Você já escolheu 1 recheio/calda incluso. Adicionar "${val}" por + R$ 2,00?`;
+        if (grp === "acomp" && b.acomp.length >= limits.acomp) extraMsg = `Limite de ${limits.acomp} acompanhamentos atingido. Adicionar "${val}" por + R$ 2,00?`;
+        if (grp === "frutas" && b.frutas.length >= limits.frutas) extraMsg = `Você já escolheu 1 fruta inclusa. Adicionar "${val}" por + R$ 2,00?`;
 
         if (extraMsg) {
           openExtraModal(extraMsg, () => {
@@ -982,13 +1197,14 @@
       renderBuilderView();
     });
     document.getElementById("bAddCartBtn").addEventListener("click", () => {
-      if (b.cremes.length === 0) {
+      if ((isSupremo || isGarrafa) && b.cremes.length === 0) {
         showToast("Escolha pelo menos 1 sabor de creme!");
         return;
       }
+      const itemTitle = isShake ? `Milk-Shake ${b.shakeFlavor} 400 ml` : `${meta.title} ${sizeObj.size}`;
       S.addToCart({
         productId: sizeObj.id,
-        name: `${meta.title} ${sizeObj.size}`,
+        name: itemTitle,
         size: sizeObj.size,
         image: sizeObj.image,
         tileBg: sizeObj.tileBg,
@@ -996,13 +1212,14 @@
         qty: b.qty,
         details: buildDetails()
       });
-      showToast(`${meta.title} ${sizeObj.size} adicionado ao carrinho!`);
+      showToast(`${itemTitle} adicionado ao carrinho!`);
       openCartDrawer();
     });
   }
 
   // =========================================================================
-  // VIEW 4: LINHA PREMIUM (#premium — Até 2 cremes à escolha, sem 1 dia de antecedência)
+  // VIEW 4: LINHA PREMIUM — COPO TRUFADO 400 ml (R$ 22,00)
+  // Inclui: Trufado (recheio) + 2 Cremes + 1 Fruta + 1 Acompanhamento
   // =========================================================================
   function renderPremiumView(slug) {
     if (slug) {
@@ -1012,23 +1229,35 @@
 
     const p = ui.premium;
     const cup = D.PREMIUM_CUPS.find((c) => c.id === p.cupId) || D.PREMIUM_CUPS[0];
-    const extrasPool = ["Leite em Pó", "Granola", "Paçoca", "Amendoim", "Bis", "Ovomaltine", "Gotas de Chocolate", "Banana", "Uva", "Leite Condensado"];
     const extraCreamsCount = Math.max(0, p.cremes.length - 2);
-    const unitPrice = cup.price + (extraCreamsCount + p.extras.length) * D.STORE.extraPrice;
+    const extraFruitsCount = Math.max(0, p.frutas.length - 1);
+    const extraAcompCount = Math.max(0, p.acomp.length - 1);
+    const totalExtras = extraCreamsCount + extraFruitsCount + extraAcompCount;
+    const unitPrice = cup.price + totalExtras * D.STORE.extraPrice;
+
+    const premChipHtml = (list, group, limitNum) =>
+      list
+        .map((val) => {
+          const idx = p[group].indexOf(val);
+          const sel = idx !== -1;
+          const isEx = sel && idx >= limitNum;
+          return `<button type="button" class="ing-chip ${sel ? "selected" : ""} ${isEx ? "is-extra" : ""}" data-pg="${group}" data-pi="${S.escapeHtml(val)}"><span>${S.escapeHtml(val)}</span>${isEx ? `<span class="chip-tag">+ R$ 2</span>` : ""}</button>`;
+        })
+        .join("");
 
     mainEl.innerHTML = `
       <div class="app-view">
         <section class="sub-banner">
           <div class="container">
-            <h1>Linha Premium Trufado</h1>
-            <nav class="breadcrumb-pill"><a href="#inicio">Início</a><span class="sep">/</span><span>Copo Trufado 400ml</span></nav>
+            <h1>Linha Premium — Copo Trufado</h1>
+            <nav class="breadcrumb-pill"><a href="#inicio">Início</a><span class="sep">/</span><span>Copo Trufado 400 ml</span></nav>
           </div>
         </section>
         <section class="section-tight section-white">
           <div class="container">
             <div class="obs-banner">
-              <span class="obs-icon">✓</span>
-              <div><strong>Personalize seu Copo Trufado (400 ml):</strong> Os cremes podem ser trocados de acordo com a sua vontade — <strong>até 2 sabores de creme inclusos por copo</strong>, feitos fresquinhos na hora!</div>
+              <span class="obs-icon">👑</span>
+              <div><strong>Copo Trufado 400 ml — R$ 22,00:</strong> Inclui <strong>Trufado (recheio)</strong> + <strong>2 Cremes</strong> + <strong>1 Fruta</strong> + <strong>1 Acompanhamento</strong> à sua escolha!</div>
             </div>
 
             <div class="single-product-grid">
@@ -1045,14 +1274,14 @@
 
               <div>
                 <h2 style="font-size:1.9rem;font-weight:800;margin-bottom:6px;">Copo Trufado ${S.escapeHtml(cup.name)}</h2>
-                <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px;">
+                <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
                   <strong style="font-size:1.75rem;color:var(--purple);">${S.money(unitPrice)}</strong>
-                  <span style="font-size:0.84rem;color:var(--pink);font-weight:700;">• 400 ml generosamente trufado</span>
+                  <span style="font-size:0.86rem;color:var(--pink);font-weight:700;">• 400 ml • Trufado + 2 Cremes + 1 Fruta + 1 Acomp.</span>
                 </div>
-                <p style="color:var(--text-body);font-size:0.94rem;margin-bottom:16px;">${S.escapeHtml(cup.fullDesc)}</p>
+                <p style="color:var(--text-body);font-size:0.95rem;margin-bottom:16px;">${S.escapeHtml(cup.fullDesc)}</p>
 
                 <div class="config-block">
-                  <div class="config-block-head"><h3>1. Sabor do Copo Trufado</h3><span class="limit-badge">5 Sabores</span></div>
+                  <div class="config-block-head"><h3>1. Sabor do Trufado (Recheio)</h3><span class="limit-badge">5 Sabores • R$ 22,00</span></div>
                   <div class="chips-wrap">
                     ${D.PREMIUM_CUPS.map((c) => `<button type="button" class="ing-chip ${c.id === cup.id ? "selected" : ""}" data-pcup="${c.id}"><span>${c.name}</span><span class="chip-tag">${S.money(c.price)}</span></button>`).join("")}
                   </div>
@@ -1060,29 +1289,26 @@
 
                 <div class="config-block">
                   <div class="config-block-head">
-                    <h3>2. Escolha os Cremes do Copo (até 2 opções inclusas)</h3>
+                    <h3>2. Escolha seus Cremes (até 2 inclusos)</h3>
                     <span class="limit-badge ${p.cremes.length > 2 ? "over" : ""}">${p.cremes.length} / 2 inclusos</span>
                   </div>
-                  <div class="chips-wrap">
-                    ${D.CREAMS.map((cr) => {
-                      const idx = p.cremes.indexOf(cr);
-                      const sel = idx !== -1;
-                      const isEx = sel && idx >= 2;
-                      return `<button type="button" class="ing-chip ${sel ? "selected" : ""} ${isEx ? "is-extra" : ""}" data-pcream="${S.escapeHtml(cr)}"><span>${S.escapeHtml(cr)}</span>${isEx ? `<span class="chip-tag">+ R$ 2</span>` : ""}</button>`;
-                    }).join("")}
-                  </div>
+                  <div class="chips-wrap">${premChipHtml(D.CREAMS, "cremes", 2)}</div>
                 </div>
 
                 <div class="config-block">
-                  <div class="config-block-head"><h3>3. Acréscimos Opcionais</h3><span class="limit-badge">+ R$ 2,00 cada</span></div>
-                  <div class="chips-wrap">
-                    ${extrasPool
-                      .map((ex) => {
-                        const on = p.extras.includes(ex);
-                        return `<button type="button" class="ing-chip ${on ? "selected is-extra" : ""}" data-pex="${S.escapeHtml(ex)}"><span>${S.escapeHtml(ex)}</span><span class="chip-tag">+ R$ 2</span></button>`;
-                      })
-                      .join("")}
+                  <div class="config-block-head">
+                    <h3>3. Escolha sua Fruta (1 inclusa)</h3>
+                    <span class="limit-badge ${p.frutas.length > 1 ? "over" : ""}">${p.frutas.length} / 1 inclusa</span>
                   </div>
+                  <div class="chips-wrap">${premChipHtml(D.FRUITS, "frutas", 1)}</div>
+                </div>
+
+                <div class="config-block">
+                  <div class="config-block-head">
+                    <h3>4. Escolha seu Acompanhamento (1 incluso)</h3>
+                    <span class="limit-badge ${p.acomp.length > 1 ? "over" : ""}">${p.acomp.length} / 1 incluso</span>
+                  </div>
+                  <div class="chips-wrap">${premChipHtml(D.TOPPINGS, "acomp", 1)}</div>
                 </div>
 
                 <div class="add-bar">
@@ -1119,32 +1345,30 @@
         renderPremiumView();
       });
     });
-    mainEl.querySelectorAll("[data-pcream]").forEach((btn) => {
+
+    mainEl.querySelectorAll("[data-pg]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const val = btn.dataset.pcream;
-        if (p.cremes.includes(val)) {
-          p.cremes = p.cremes.filter((x) => x !== val);
+        const grp = btn.dataset.pg;
+        const val = btn.dataset.pi;
+        if (p[grp].includes(val)) {
+          p[grp] = p[grp].filter((x) => x !== val);
           renderPremiumView();
           return;
         }
-        if (p.cremes.length >= 2) {
-          openExtraModal(`Você já escolheu os 2 cremes inclusos no Copo Trufado. Deseja adicionar "${val}" por + R$ 2,00?`, () => {
-            p.cremes.push(val);
+        const limit = grp === "cremes" ? 2 : 1;
+        if (p[grp].length >= limit) {
+          const label = grp === "cremes" ? "cremes" : grp === "frutas" ? "fruta" : "acompanhamento";
+          openExtraModal(`Limite incluso de ${limit} ${label} atingido no Copo Trufado. Adicionar "${val}" por + R$ 2,00?`, () => {
+            p[grp].push(val);
             renderPremiumView();
           });
         } else {
-          p.cremes.push(val);
+          p[grp].push(val);
           renderPremiumView();
         }
       });
     });
-    mainEl.querySelectorAll("[data-pex]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const val = btn.dataset.pex;
-        p.extras = p.extras.includes(val) ? p.extras.filter((x) => x !== val) : [...p.extras, val];
-        renderPremiumView();
-      });
-    });
+
     document.getElementById("pQtyMinus").addEventListener("click", () => {
       p.qty = Math.max(1, p.qty - 1);
       renderPremiumView();
@@ -1158,9 +1382,10 @@
         showToast("Escolha pelo menos 1 sabor de creme!");
         return;
       }
-      const details = [`Cremes: ${p.cremes.join(", ")}`];
-      if (extraCreamsCount > 0) details.push(`Creme extra (${extraCreamsCount}x R$ 2,00)`);
-      if (p.extras.length) details.push(`Acréscimos (+ R$ 2,00 cada): ${p.extras.join(", ")}`);
+      const details = [`Trufado: ${cup.trufadoLabel || cup.name}`, `Cremes: ${p.cremes.join(", ")}`];
+      if (p.frutas.length) details.push(`Fruta: ${p.frutas.join(", ")}`);
+      if (p.acomp.length) details.push(`Acompanhamento: ${p.acomp.join(", ")}`);
+      if (totalExtras > 0) details.push(`Acréscimos (${totalExtras}x R$ 2,00): + ${S.money(totalExtras * D.STORE.extraPrice)}`);
       S.addToCart({
         productId: cup.id,
         name: `Copo Trufado ${cup.name}`,
@@ -1315,10 +1540,18 @@
                   <div class="field-group">
                     <label for="coPayment">Forma de pagamento</label>
                     <select id="coPayment">
-                      <option value="Pix">Pix</option>
+                      <option value="Pix">Pix — (84) 99452-7534</option>
                       <option value="Cartão de Crédito/Débito">Cartão de Crédito/Débito</option>
                       <option value="Dinheiro">Dinheiro</option>
                     </select>
+                  </div>
+
+                  <div class="pix-copy-box" id="coPixBox">
+                    <div>
+                      <small>Chave Pix (Telefone):</small>
+                      <strong>${S.escapeHtml(D.STORE.pixKey)}</strong>
+                    </div>
+                    <button type="button" class="btn btn-soft btn-sm" id="copyPixKeyBtn">📋 Copiar Pix</button>
                   </div>
 
                   <div class="field-group hidden" id="coChangeGroup">
@@ -1387,6 +1620,16 @@
 
     document.getElementById("coPayment").addEventListener("change", (e) => {
       document.getElementById("coChangeGroup").classList.toggle("hidden", e.target.value !== "Dinheiro");
+      document.getElementById("coPixBox")?.classList.toggle("hidden", e.target.value !== "Pix");
+    });
+
+    document.getElementById("copyPixKeyBtn")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(D.STORE.pixKeyClean || "84994527534");
+        showToast("Chave Pix (84) 99452-7534 copiada!");
+      } catch {
+        showToast("Chave Pix: (84) 99452-7534");
+      }
     });
 
     document.getElementById("cartCheckoutForm").addEventListener("submit", async (e) => {
@@ -1883,6 +2126,30 @@
     window.addEventListener("brisa:auth-changed", syncChrome);
     window.addEventListener("brisa:orders-changed", syncChrome);
 
+    // PWA Install Events (Android Chrome / Edge / Safari iPhone)
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      updateInstallButtonsVisibility();
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      updateInstallButtonsVisibility();
+      showToast("Brisa do Sol Açaí instalado na tela inicial!");
+    });
+
+    document.getElementById("topInstallAppBtn")?.addEventListener("click", triggerInstallApp);
+    document.getElementById("footerInstallAppLink")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      triggerInstallApp();
+    });
+    document.getElementById("closeInstallModalBtn")?.addEventListener("click", closeInstallAppModal);
+    document.getElementById("installAppModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "installAppModal") closeInstallAppModal();
+    });
+    updateInstallButtonsVisibility();
+
     // Topbar Account Button
     document.getElementById("accountTriggerBtn").addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2025,6 +2292,7 @@
         closeCartDrawer();
         closeAuthModal();
         closeExtraModal();
+        closeInstallAppModal();
         searchModal.classList.add("hidden");
         document.getElementById("receiptModal").classList.add("hidden");
         document.body.classList.remove("no-scroll");

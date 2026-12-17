@@ -1,129 +1,115 @@
 /**
- * Brisa do Sol Açaí — Catálogo Oficial Atualizado do Web App
+ * Brisa do Sol Açaí — Catálogo Oficial Atualizado (Brisa Supremo, Linha Premium & Milk-Shake 400 ml)
+ * Slogan: Seu açaí, do seu jeito!
  */
 window.BRISA_DATA = (function () {
   const STORE = {
     name: "Brisa do Sol Açaí",
-    slogan: "Sabor que vem da Praia",
+    slogan: "Seu açaí, do seu jeito!",
     whatsapp: "5584994527534",
     whatsappDisplay: "(84) 99452-7534",
-    instagramHandle: "@brisadosolacai",
-    instagramUrl: "https://instagram.com/brisadosolacai",
+    pixKey: "(84) 99452-7534",
+    pixKeyClean: "84994527534",
+    instagramHandle: "@brisadosolcai",
+    instagramUrl: "https://instagram.com/brisadosolcai",
     serviceModeNote: "Exclusivo para Retirada ou Delivery",
     extraPrice: 2.0
   };
 
+  // 1. ESCOLHA SEU CREME (Até 2 opções)
   const CREAMS = [
     "Açaí",
-    "Creme de Ninho",
-    "Ninho Trufado",
-    "Creme de Tapioca",
     "Cupuaçu",
-    "Babaloo Morango",
-    "Menta com chocolate",
+    "Ninho",
+    "Ninho Trufado",
+    "Tapioca",
     "Abacaxi Suíço",
     "Floresta Negra",
-    "Chiclete com banana"
+    "Chiclete com Banana",
+    "Morango ou Babaloo",
+    "Menta com Chocolate"
   ];
 
-  const TOPPINGS_TRAD = [
-    "Leite em Pó",
+  // 2. ESCOLHA SEU RECHEIO OU CALDA (1 opção)
+  const FILLINGS_AND_SYRUPS = [
+    "Recheio de Avelã",
+    "Recheio de Pistache",
+    "Recheio de Leitinho",
+    "Mousse de Abacaxi",
+    "Mousse de Maracujá",
+    "Calda de Morango",
+    "Calda de Chocolate",
+    "Leite Condensado"
+  ];
+
+  // 3. ESCOLHA SEUS ACOMPANHAMENTOS (Até 3 opções)
+  const TOPPINGS = [
+    "Ovomaltine",
+    "Gotas de Chocolate",
+    "Canudinho",
+    "Bis",
+    "Leite em pó",
     "Farinha Láctea",
-    "M&Ms",
+    "M&M",
     "Jujuba",
-    "Sucrilho / Cereal",
+    "Sucrilhos",
     "Granola",
     "Paçoca",
     "Chocoball",
-    "Amendoim"
+    "Amendoim",
+    "Aveia em Flocos",
+    "Coco Ralado"
   ];
 
-  const TOPPINGS_GOURMET = [
-    "Bis",
-    "Gotas de Chocolate",
-    "Canudinho",
-    "Ovomaltine"
-  ];
+  // 4. ESCOLHA SUA FRUTA (1 opção)
+  const FRUITS = ["Banana", "Uva", "Abacaxi Cremoso"];
 
-  const FILLINGS = ["Pistache", "Chocolate de avelã"];
-  const FRUITS = ["Banana", "Uva"];
-  const SYRUPS = ["Morango", "Chocolate", "Leite Condensado"];
+  // Sabores de Milk-Shake (Copo 400 ml com tampa bolha + Chantilly)
+  const MILKSHAKE_FLAVORS = ["Morango", "Chocolate", "Maltine"];
+
+  // Mantém aliases retrocompatíveis caso algum script legado consulte
+  const TOPPINGS_TRAD = TOPPINGS;
+  const TOPPINGS_GOURMET = [];
+  const FILLINGS = FILLINGS_AND_SYRUPS.slice(0, 5);
+  const SYRUPS = FILLINGS_AND_SYRUPS.slice(5);
 
   const BUILDER_SIZES = {
-    trad: [
+    supremo: [
       {
-        id: "trad-200",
-        line: "trad",
-        lineLabel: "Açaí Tradicional",
+        id: "supremo-200",
+        line: "supremo",
+        lineLabel: "Brisa Supremo",
         size: "200 ml",
         sizeKey: "200",
-        price: 8.0,
-        summary: "Pote de isopor • 2 cremes • 2 acomp. • 1 cobertura",
-        limits: { cremes: 2, acomp: 2, recheio: 0, frutas: 0, cobertura: 1 },
+        price: 10.0,
+        summary: "2 Cremes • 3 Acompanhamentos • 1 Cobertura/Recheio • 1 Fruta",
+        limits: { cremes: 2, cobertura: 1, acomp: 3, frutas: 1 },
         image: "assets/images/isopor-trad-200.jpg",
         tileBg: "#F7F2F7"
       },
       {
-        id: "trad-300",
-        line: "trad",
-        lineLabel: "Açaí Tradicional",
+        id: "supremo-300",
+        line: "supremo",
+        lineLabel: "Brisa Supremo",
         size: "300 ml",
         sizeKey: "300",
-        price: 13.0,
-        summary: "Pote de isopor • 2 cremes • 3 acomp. • 1 cobertura",
-        limits: { cremes: 2, acomp: 3, recheio: 0, frutas: 0, cobertura: 1 },
-        image: "assets/images/isopor-trad-300.jpg",
-        tileBg: "#F7F2F7"
+        price: 16.0,
+        summary: "2 Cremes • 3 Acompanhamentos • 1 Cobertura/Recheio • 1 Fruta",
+        limits: { cremes: 2, cobertura: 1, acomp: 3, frutas: 1 },
+        image: "assets/images/acai-gourmet.jpg",
+        tileBg: "#FFFAF4"
       },
       {
-        id: "trad-500",
-        line: "trad",
-        lineLabel: "Açaí Tradicional",
+        id: "supremo-500",
+        line: "supremo",
+        lineLabel: "Brisa Supremo",
         size: "500 ml",
         sizeKey: "500",
-        price: 17.0,
-        summary: "Pote de isopor • 2 cremes • 5 acomp. • 1 cobertura",
-        limits: { cremes: 2, acomp: 5, recheio: 0, frutas: 0, cobertura: 1 },
+        price: 21.0,
+        summary: "2 Cremes • 3 Acompanhamentos • 1 Cobertura/Recheio • 1 Fruta",
+        limits: { cremes: 2, cobertura: 1, acomp: 3, frutas: 1 },
         image: "assets/images/isopor-trad-500.jpg",
         tileBg: "#F7F2F7"
-      }
-    ],
-    gour: [
-      {
-        id: "gour-200",
-        line: "gour",
-        lineLabel: "Açaí Gourmet",
-        size: "200 ml",
-        sizeKey: "200",
-        price: 10.0,
-        summary: "Isopor • 2 cremes • 2 acomp. • 1 recheio • 1 cobertura + 1 fruta",
-        limits: { cremes: 2, acomp: 2, recheio: 1, frutas: 1, cobertura: 1 },
-        image: "assets/images/acai-gourmet.jpg",
-        tileBg: "#FFFAF4"
-      },
-      {
-        id: "gour-300",
-        line: "gour",
-        lineLabel: "Açaí Gourmet",
-        size: "300 ml",
-        sizeKey: "300",
-        price: 15.0,
-        summary: "Isopor • 2 cremes • 3 acomp. • 1 recheio • 1 cobertura + 1 fruta",
-        limits: { cremes: 2, acomp: 3, recheio: 1, frutas: 1, cobertura: 1 },
-        image: "assets/images/acai-gourmet.jpg",
-        tileBg: "#FFFAF4"
-      },
-      {
-        id: "gour-500",
-        line: "gour",
-        lineLabel: "Açaí Gourmet",
-        size: "500 ml",
-        sizeKey: "500",
-        price: 20.0,
-        summary: "Isopor • 3 cremes • 4 acomp. • 1 recheio • 1 cobertura + 1 fruta",
-        limits: { cremes: 3, acomp: 4, recheio: 1, frutas: 1, cobertura: 1 },
-        image: "assets/images/acai-gourmet.jpg",
-        tileBg: "#FFFAF4"
       }
     ],
     garrafa: [
@@ -135,7 +121,7 @@ window.BRISA_DATA = (function () {
         sizeKey: "400",
         price: 13.0,
         summary: "Até 2 cremes à escolha + leite em pó + leite condensado",
-        limits: { cremes: 2, acomp: 0, recheio: 0, frutas: 0, cobertura: 0 },
+        limits: { cremes: 2, cobertura: 0, acomp: 0, frutas: 0 },
         image: "assets/images/acai-garrafa.jpg",
         tileBg: "#F7F2F7"
       },
@@ -147,7 +133,7 @@ window.BRISA_DATA = (function () {
         sizeKey: "500",
         price: 16.0,
         summary: "Até 2 cremes à escolha + leite em pó + leite condensado",
-        limits: { cremes: 2, acomp: 0, recheio: 0, frutas: 0, cobertura: 0 },
+        limits: { cremes: 2, cobertura: 0, acomp: 0, frutas: 0 },
         image: "assets/images/acai-garrafa.jpg",
         tileBg: "#F7F2F7"
       }
@@ -156,35 +142,25 @@ window.BRISA_DATA = (function () {
       {
         id: "milkshake-400",
         line: "milkshake",
-        lineLabel: "Milk Shake na Garrafa",
+        lineLabel: "Milk-Shake",
         size: "400 ml",
         sizeKey: "400",
-        price: 13.0,
-        summary: "Na garrafa • Até 2 sabores de creme + 1 cobertura",
-        limits: { cremes: 2, acomp: 0, recheio: 0, frutas: 0, cobertura: 1 },
-        image: "assets/images/milkshake.jpg",
-        tileBg: "#FFEEEE"
-      },
-      {
-        id: "milkshake-500",
-        line: "milkshake",
-        lineLabel: "Milk Shake na Garrafa",
-        size: "500 ml",
-        sizeKey: "500",
-        price: 16.0,
-        summary: "Na garrafa • Até 2 sabores de creme + 1 cobertura",
-        limits: { cremes: 2, acomp: 0, recheio: 0, frutas: 0, cobertura: 1 },
+        price: 17.0,
+        summary: "Copo 400 ml (tampa bolha) • Todos os cremes + sabores clássicos • Acompanha Chantilly!",
+        limits: { flavor: 1 },
         image: "assets/images/milkshake.jpg",
         tileBg: "#FFEEEE"
       }
     ]
   };
 
+  // LINHA PREMIUM — Copo Trufado 400 ml (R$ 22,00): Trufado (recheio) + 2 Cremes + 1 Fruta + 1 Acompanhamento
   const PREMIUM_CUPS = [
     {
       id: "premium-ferrero",
       slug: "ferrero-rocher",
       name: "Ferrero Rocher",
+      trufadoLabel: "Trufado de Avelã e Amendoim",
       subtitle: "Linha Premium • Copo Trufado 400 ml",
       category: "premium",
       categoryLabel: "Linha Premium",
@@ -192,14 +168,8 @@ window.BRISA_DATA = (function () {
       price: 22.0,
       rating: "5.0",
       badge: "Mais Pedido",
-      shortDesc: "Trufado com creme de avelã e amendoim, recheio de avelã e até 2 cremes à sua escolha.",
-      fullDesc: "Trufado com creme de avelã e amendoim, recheio de avelã e finalizado com creme de avelã e amendoim. Escolha até 2 sabores de creme à sua vontade!",
-      layers: [
-        "Até 2 sabores de creme à sua escolha (padrão: Açaí)",
-        "Trufado com creme de avelã e amendoim",
-        "Recheio cremoso de avelã",
-        "Finalizado com creme de avelã e amendoim"
-      ],
+      shortDesc: "Trufado com recheio de avelã + 2 cremes + 1 fruta + 1 acompanhamento inclusos.",
+      fullDesc: "Copo Trufado 400 ml generosamente trufado com recheio de avelã! Inclui até 2 cremes à sua escolha, 1 fruta fresca e 1 acompanhamento.",
       image: "assets/images/premium-ferrero.jpg",
       tileBg: "#FFFAF4"
     },
@@ -207,6 +177,7 @@ window.BRISA_DATA = (function () {
       id: "premium-maracuja",
       slug: "supremo-maracuja",
       name: "Supremo Maracujá",
+      trufadoLabel: "Trufado de Mousse de Maracujá",
       subtitle: "Linha Premium • Copo Trufado 400 ml",
       category: "premium",
       categoryLabel: "Linha Premium",
@@ -214,14 +185,8 @@ window.BRISA_DATA = (function () {
       price: 22.0,
       rating: "4.9",
       badge: "Tropical",
-      shortDesc: "Trufado com mousse de maracujá, 2 recheios, creme de avelã e até 2 cremes à escolha.",
-      fullDesc: "Trufado com mousse de maracujá + 2 recheios de mousse de maracujá + finalizado com mousse de maracujá e creme de avelã. Escolha até 2 sabores de creme à sua vontade!",
-      layers: [
-        "Até 2 sabores de creme à sua escolha (padrão: Açaí)",
-        "Trufado com mousse de maracujá",
-        "2 recheios generosos de mousse de maracujá",
-        "Finalizado com mousse de maracujá e creme de avelã"
-      ],
+      shortDesc: "Trufado com mousse de maracujá + 2 cremes + 1 fruta + 1 acompanhamento inclusos.",
+      fullDesc: "Copo Trufado 400 ml generosamente trufado com mousse de maracujá! Inclui até 2 cremes à sua escolha, 1 fruta fresca e 1 acompanhamento.",
       image: "assets/images/premium-maracuja.jpg",
       tileBg: "#FFF8EC"
     },
@@ -229,6 +194,7 @@ window.BRISA_DATA = (function () {
       id: "premium-leitinho",
       slug: "leitinho-gold",
       name: "Leitinho Gold",
+      trufadoLabel: "Trufado de Recheio de Leitinho",
       subtitle: "Linha Premium • Copo Trufado 400 ml",
       category: "premium",
       categoryLabel: "Linha Premium",
@@ -236,14 +202,8 @@ window.BRISA_DATA = (function () {
       price: 22.0,
       rating: "5.0",
       badge: "Sucesso",
-      shortDesc: "Trufado com creme de leitinho, 2 recheios, leite em pó e até 2 cremes à escolha.",
-      fullDesc: "Trufado com creme de leitinho + 2 recheios de leitinho + 1 leite em pó, finalizado com creme de leitinho + leite em pó. Escolha até 2 sabores de creme à sua vontade!",
-      layers: [
-        "Até 2 sabores de creme à sua escolha (padrão: Açaí)",
-        "Trufado com creme de leitinho",
-        "2 recheios de leitinho + 1 camada de leite em pó",
-        "Finalizado com creme de leitinho + leite em pó"
-      ],
+      shortDesc: "Trufado com recheio de leitinho + 2 cremes + 1 fruta + 1 acompanhamento inclusos.",
+      fullDesc: "Copo Trufado 400 ml generosamente trufado com creme de leitinho! Inclui até 2 cremes à sua escolha, 1 fruta fresca e 1 acompanhamento.",
       image: "assets/images/premium-leitinho.jpg",
       tileBg: "#F7F2F7"
     },
@@ -251,6 +211,7 @@ window.BRISA_DATA = (function () {
       id: "premium-abacaxi",
       slug: "delicia-de-abacaxi",
       name: "Delícia de Abacaxi",
+      trufadoLabel: "Trufado de Mousse de Abacaxi",
       subtitle: "Linha Premium • Copo Trufado 400 ml",
       category: "premium",
       categoryLabel: "Linha Premium",
@@ -258,14 +219,8 @@ window.BRISA_DATA = (function () {
       price: 22.0,
       rating: "4.9",
       badge: "Refrescante",
-      shortDesc: "Trufado com delícia de abacaxi, 2 recheios cremosos e até 2 cremes à escolha.",
-      fullDesc: "Trufado com delícia de abacaxi + 2 recheios de delícia de abacaxi + finalizado com delícia de abacaxi. Escolha até 2 sabores de creme à sua vontade!",
-      layers: [
-        "Até 2 sabores de creme à sua escolha (padrão: Açaí)",
-        "Trufado com delícia de abacaxi",
-        "2 recheios de delícia de abacaxi",
-        "Finalizado com delícia de abacaxi"
-      ],
+      shortDesc: "Trufado com mousse de abacaxi + 2 cremes + 1 fruta + 1 acompanhamento inclusos.",
+      fullDesc: "Copo Trufado 400 ml generosamente trufado com mousse de abacaxi! Inclui até 2 cremes à sua escolha, 1 fruta fresca e 1 acompanhamento.",
       image: "assets/images/premium-abacaxi.jpg",
       tileBg: "#FFF4EC"
     },
@@ -273,236 +228,181 @@ window.BRISA_DATA = (function () {
       id: "premium-pistache",
       slug: "tentacao-de-pistache",
       name: "Tentação de Pistache",
+      trufadoLabel: "Trufado de Recheio de Pistache",
       subtitle: "Linha Premium • Copo Trufado 400 ml",
       category: "premium",
       categoryLabel: "Linha Premium",
       size: "400 ml",
-      price: 25.0,
+      price: 22.0,
       rating: "5.0",
       badge: "Exclusivo",
-      shortDesc: "Trufado com creme de pistache nobre, 2 recheios e até 2 cremes à escolha.",
-      fullDesc: "Trufado com creme de pistache + 2 recheios de creme de pistache + finalizado com creme de pistache. Escolha até 2 sabores de creme à sua vontade!",
-      layers: [
-        "Até 2 sabores de creme à sua escolha (padrão: Açaí)",
-        "Trufado com creme de pistache",
-        "2 recheios de creme de pistache",
-        "Finalizado com creme de pistache"
-      ],
+      shortDesc: "Trufado com recheio de pistache + 2 cremes + 1 fruta + 1 acompanhamento inclusos.",
+      fullDesc: "Copo Trufado 400 ml generosamente trufado com creme de pistache nobre! Inclui até 2 cremes à sua escolha, 1 fruta fresca e 1 acompanhamento.",
       image: "assets/images/premium-pistache.jpg",
       tileBg: "#F6F9E1"
     }
   ];
 
   const CATALOG = [
+    {
+      id: "supremo-200",
+      name: "Brisa Supremo 200 ml",
+      subtitle: "Uma única linha, infinitas possibilidades!",
+      category: "supremo",
+      categoryLabel: "Brisa Supremo",
+      size: "200 ml",
+      price: 10.0,
+      rating: "5.0",
+      badge: "Isopor 200ml",
+      shortDesc: "2 cremes + 3 acompanhamentos + 1 recheio ou calda + 1 fruta inclusos.",
+      image: "assets/images/isopor-trad-200.jpg",
+      tileBg: "#F7F2F7",
+      actionType: "builder",
+      route: "#montar/supremo/200"
+    },
+    {
+      id: "supremo-300",
+      name: "Brisa Supremo 300 ml",
+      subtitle: "Uma única linha, infinitas possibilidades!",
+      category: "supremo",
+      categoryLabel: "Brisa Supremo",
+      size: "300 ml",
+      price: 16.0,
+      rating: "5.0",
+      badge: "Mais Pedido",
+      shortDesc: "2 cremes + 3 acompanhamentos + 1 recheio ou calda + 1 fruta inclusos.",
+      image: "assets/images/acai-gourmet.jpg",
+      tileBg: "#FFFAF4",
+      actionType: "builder",
+      route: "#montar/supremo/300"
+    },
+    {
+      id: "supremo-500",
+      name: "Brisa Supremo 500 ml",
+      subtitle: "Uma única linha, infinitas possibilidades!",
+      category: "supremo",
+      categoryLabel: "Brisa Supremo",
+      size: "500 ml",
+      price: 21.0,
+      rating: "5.0",
+      badge: "Isopor 500ml",
+      shortDesc: "2 cremes + 3 acompanhamentos + 1 recheio ou calda + 1 fruta inclusos.",
+      image: "assets/images/isopor-trad-500.jpg",
+      tileBg: "#F7F2F7",
+      actionType: "builder",
+      route: "#montar/supremo/500"
+    },
     ...PREMIUM_CUPS.map((item) => ({
       ...item,
       actionType: "premium",
       route: `#premium/${item.slug}`
     })),
     {
-      id: "trad-200",
-      name: "Açaí Tradicional 200 ml",
-      subtitle: "Pote de isopor • 200 ml",
-      category: "tradicional",
-      categoryLabel: "Açaí Tradicional",
-      size: "200 ml",
-      price: 8.0,
-      rating: "4.9",
-      badge: "Isopor 200ml",
-      shortDesc: "Embalagem térmica de isopor • 2 cremes + 2 acompanhamentos + 1 cobertura.",
-      image: "assets/images/isopor-trad-200.jpg",
-      tileBg: "#F7F2F7",
-      actionType: "builder",
-      route: "#montar/trad/200"
-    },
-    {
-      id: "trad-300",
-      name: "Açaí Tradicional 300 ml",
-      subtitle: "Pote de isopor • 300 ml",
-      category: "tradicional",
-      categoryLabel: "Açaí Tradicional",
-      size: "300 ml",
-      price: 13.0,
-      rating: "5.0",
-      badge: "Isopor 300ml",
-      shortDesc: "Embalagem térmica de isopor • 2 cremes + 3 acompanhamentos + 1 cobertura.",
-      image: "assets/images/isopor-trad-300.jpg",
-      tileBg: "#F7F2F7",
-      actionType: "builder",
-      route: "#montar/trad/300"
-    },
-    {
-      id: "trad-500",
-      name: "Açaí Tradicional 500 ml",
-      subtitle: "Pote de isopor • 500 ml",
-      category: "tradicional",
-      categoryLabel: "Açaí Tradicional",
-      size: "500 ml",
-      price: 17.0,
-      rating: "5.0",
-      badge: "Isopor 500ml",
-      shortDesc: "Embalagem térmica de isopor • 2 cremes + 5 acompanhamentos + 1 cobertura.",
-      image: "assets/images/isopor-trad-500.jpg",
-      tileBg: "#F7F2F7",
-      actionType: "builder",
-      route: "#montar/trad/500"
-    },
-    {
-      id: "gour-200",
-      name: "Açaí Gourmet 200 ml",
-      subtitle: "Isopor • Recheio + Fruta",
-      category: "gourmet",
-      categoryLabel: "Açaí Gourmet",
-      size: "200 ml",
-      price: 10.0,
-      rating: "4.9",
-      badge: "Gourmet 200ml",
-      shortDesc: "2 cremes + 2 acompanhamentos + 1 recheio gourmet + 1 cobertura + 1 fruta.",
-      image: "assets/images/acai-gourmet.jpg",
-      tileBg: "#FFFAF4",
-      actionType: "builder",
-      route: "#montar/gour/200"
-    },
-    {
-      id: "gour-300",
-      name: "Açaí Gourmet 300 ml",
-      subtitle: "Isopor • Recheio + Fruta",
-      category: "gourmet",
-      categoryLabel: "Açaí Gourmet",
-      size: "300 ml",
-      price: 15.0,
-      rating: "5.0",
-      badge: "Gourmet 300ml",
-      shortDesc: "2 cremes + 3 acompanhamentos + 1 recheio gourmet + 1 cobertura + 1 fruta.",
-      image: "assets/images/acai-gourmet.jpg",
-      tileBg: "#FFFAF4",
-      actionType: "builder",
-      route: "#montar/gour/300"
-    },
-    {
-      id: "gour-500",
-      name: "Açaí Gourmet 500 ml",
-      subtitle: "Isopor • Recheio + Fruta",
-      category: "gourmet",
-      categoryLabel: "Açaí Gourmet",
-      size: "500 ml",
-      price: 20.0,
-      rating: "5.0",
-      badge: "Gourmet 500ml",
-      shortDesc: "3 cremes + 4 acompanhamentos + 1 recheio gourmet + 1 cobertura + 1 fruta.",
-      image: "assets/images/acai-gourmet.jpg",
-      tileBg: "#FFFAF4",
-      actionType: "builder",
-      route: "#montar/gour/500"
-    },
-    {
       id: "garrafa-400",
       name: "Açaí na Garrafa 400 ml",
-      subtitle: "Escolha até 2 cremes • 400 ml",
-      category: "especiais",
-      categoryLabel: "Garrafas & Milk Shake",
+      subtitle: "Prático para levar • Até 2 cremes à escolha",
+      category: "garrafa",
+      categoryLabel: "Açaí na Garrafa",
       size: "400 ml",
       price: 13.0,
-      rating: "4.9",
+      rating: "5.0",
       badge: "Garrafa 400ml",
-      shortDesc: "Até 2 sabores de creme à escolha + camadas de leite em pó e leite condensado.",
+      shortDesc: "Garrafa 400 ml com até 2 sabores de creme à escolha + leite em pó + leite condensado.",
       image: "assets/images/acai-garrafa.jpg",
       tileBg: "#F7F2F7",
-      actionType: "garrafa",
+      actionType: "builder",
       route: "#montar/garrafa/400"
     },
     {
       id: "garrafa-500",
       name: "Açaí na Garrafa 500 ml",
-      subtitle: "Escolha até 2 cremes • 500 ml",
-      category: "especiais",
-      categoryLabel: "Garrafas & Milk Shake",
+      subtitle: "Mais cremosidade na garrafa • Até 2 cremes à escolha",
+      category: "garrafa",
+      categoryLabel: "Açaí na Garrafa",
       size: "500 ml",
       price: 16.0,
       rating: "5.0",
       badge: "Garrafa 500ml",
-      shortDesc: "Garrafa grande 500 ml • Até 2 sabores de creme + leite em pó + leite condensado.",
+      shortDesc: "Garrafa 500 ml com até 2 sabores de creme à escolha + leite em pó + leite condensado.",
       image: "assets/images/acai-garrafa.jpg",
       tileBg: "#F7F2F7",
-      actionType: "garrafa",
+      actionType: "builder",
       route: "#montar/garrafa/500"
     },
     {
       id: "milkshake-400",
-      name: "Milk Shake na Garrafa 400 ml",
-      subtitle: "Na garrafa • 400 ml",
-      category: "especiais",
-      categoryLabel: "Garrafas & Milk Shake",
+      name: "Milk-Shake 400 ml",
+      subtitle: "Copo 400 ml com tampa bolha • Com Chantilly!",
+      category: "milkshake",
+      categoryLabel: "Milk-Shake",
       size: "400 ml",
-      price: 13.0,
-      rating: "4.9",
-      badge: "Garrafa 400ml",
-      shortDesc: "Servido na garrafa 400 ml! Escolha até 2 sabores de creme e sua cobertura.",
+      price: 17.0,
+      rating: "5.0",
+      badge: "Tampa Bolha",
+      shortDesc: "Escolha entre todos os 10 cremes disponíveis ou Morango, Chocolate e Maltine. Acompanha Chantilly!",
       image: "assets/images/milkshake.jpg",
       tileBg: "#FFEEEE",
       actionType: "milkshake",
       route: "#montar/milkshake/400"
-    },
-    {
-      id: "milkshake-500",
-      name: "Milk Shake na Garrafa 500 ml",
-      subtitle: "Na garrafa • 500 ml",
-      category: "especiais",
-      categoryLabel: "Garrafas & Milk Shake",
-      size: "500 ml",
-      price: 16.0,
-      rating: "5.0",
-      badge: "Garrafa 500ml",
-      shortDesc: "Servido na garrafa 500 ml! Escolha até 2 sabores de creme e sua cobertura.",
-      image: "assets/images/milkshake.jpg",
-      tileBg: "#FFEEEE",
-      actionType: "milkshake",
-      route: "#montar/milkshake/500"
     }
   ];
 
   const CATEGORIES = [
     {
+      id: "supremo",
+      shortName: "Brisa Supremo",
+      tagline: "200 ml, 300 ml e 500 ml • A partir de R$ 10,00",
+      image: "assets/images/acai-gourmet.jpg",
+      route: "#montar/supremo/300"
+    },
+    {
       id: "premium",
-      shortName: "Copos Trufados",
-      tagline: "400 ml • Até 2 cremes à escolha",
+      shortName: "Copo Trufado",
+      tagline: "Linha Premium 400 ml • R$ 22,00",
       image: "assets/images/premium-ferrero.jpg",
       route: "#premium"
     },
     {
-      id: "tradicional",
-      shortName: "Açaí Tradicional",
-      tagline: "Isopor 200 ml, 300 ml e 500 ml",
-      image: "assets/images/isopor-trad-300.jpg",
-      route: "#montar/trad/200"
-    },
-    {
-      id: "gourmet",
-      shortName: "Açaí Gourmet",
-      tagline: "Isopor com recheio nobre e fruta",
-      image: "assets/images/acai-gourmet.jpg",
-      route: "#montar/gour/300"
-    },
-    {
-      id: "especiais",
-      shortName: "Garrafas & Shake",
-      tagline: "Garrafas 400 ml e 500 ml",
+      id: "garrafa",
+      shortName: "Açaí na Garrafa",
+      tagline: "400 ml e 500 ml • A partir de R$ 13,00",
       image: "assets/images/acai-garrafa.jpg",
-      route: "#cardapio/especiais"
+      route: "#montar/garrafa/400"
+    },
+    {
+      id: "milkshake",
+      shortName: "Milk-Shake 400 ml",
+      tagline: "Tampa bolha + Chantilly • R$ 17,00",
+      image: "assets/images/milkshake.jpg",
+      route: "#montar/milkshake/400"
     }
+  ];
+
+  const PRICE_SUMMARY = [
+    { product: "Brisa Supremo", size: "200 ml", price: 10.0, route: "#montar/supremo/200" },
+    { product: "Brisa Supremo", size: "300 ml", price: 16.0, route: "#montar/supremo/300" },
+    { product: "Brisa Supremo", size: "500 ml", price: 21.0, route: "#montar/supremo/500" },
+    { product: "Açaí na Garrafa", size: "400 ml", price: 13.0, route: "#montar/garrafa/400" },
+    { product: "Açaí na Garrafa", size: "500 ml", price: 16.0, route: "#montar/garrafa/500" },
+    { product: "Copo Trufado", size: "400 ml", price: 22.0, route: "#premium" },
+    { product: "Milk-Shake", size: "400 ml", price: 17.0, route: "#montar/milkshake/400" }
   ];
 
   return {
     STORE,
     CREAMS,
+    FILLINGS_AND_SYRUPS,
+    TOPPINGS,
     TOPPINGS_TRAD,
     TOPPINGS_GOURMET,
     FILLINGS,
     FRUITS,
     SYRUPS,
+    MILKSHAKE_FLAVORS,
     BUILDER_SIZES,
     PREMIUM_CUPS,
     CATALOG,
-    CATEGORIES
+    CATEGORIES,
+    PRICE_SUMMARY
   };
 })();

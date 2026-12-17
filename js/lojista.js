@@ -2,7 +2,7 @@
  * Brisa do Sol Açaí — Painel Completo do Lojista
  * - Gestão de Pedidos em tempo real (status, WhatsApp, comanda, CSV)
  * - Relatórios de Vendas Diários, Semanais e Mensais (gráficos, ranking, pagamentos, lucro líquido, PDF/CSV)
- * - Controle Completo de Despesas de Compra de todos os 42 insumos do cardápio + Ficha Técnica dos 15 itens
+ * - Controle Completo de Despesas de Compra de todos os insumos do cardápio + Ficha Técnica dos produtos
  * - Cadastro de Clientes
  */
 (function () {
@@ -12,6 +12,7 @@
   const LOCAL_DB_KEY = "brisa_app_local_db_v1";
   const LOCAL_FINANCE_KEY = "brisa_admin_finance_v1";
   const CLOUD_FINANCE_FLAG = "brisa_admin_cloud_finance_v1";
+  const CLOUD_ALERTS_FLAG = "brisa_admin_cloud_alerts_v1";
   const LOCAL_PIN_KEY = "brisa_admin_local_pin_v1";
   const SESSION_PIN_KEY = "brisa_admin_session_pin_v1";
 
@@ -30,6 +31,14 @@
   let ordersInitialized = false;
   let activeAlertQueue = [];
   let alertBannerDismissed = false;
+  let cloudAlertConfig = {
+    loaded: false,
+    telegramConfigured: false,
+    telegramChatId: "",
+    telegramTokenHint: "",
+    ntfyTopic: "",
+    panelUrl: ""
+  };
 
   const STATUS_LIST = [
     { id: "enviado", label: "Novo / Recebido", short: "Recebido" },
@@ -224,7 +233,7 @@
   }
 
   // =========================================================================
-  // Persistência Financeira (Despesas + Tabela de Custos dos 42 Insumos)
+  // Persistência Financeira (Despesas + Tabela de Custos dos Insumos)
   // =========================================================================
   function readLocalFinance() {
     try {
@@ -886,10 +895,33 @@
     triggerUrgentOrderAlert([fakeOrder], true);
   }
 
+  async function loadCloudAlertConfigSilent() {
+    if (S.getBackendMode() !== "supabase") return;
+    if (localStorage.getItem(CLOUD_ALERTS_FLAG) !== "1") return;
+    try {
+      const res = await S.callCloudRpc("brisa_admin_get_alert_config", { p_pin: state.pin });
+      if (res && res.authorized) {
+        cloudAlertConfig = {
+          loaded: true,
+          telegramConfigured: Boolean(res.telegramConfigured),
+          telegramChatId: res.telegramChatId || "",
+          telegramTokenHint: res.telegramTokenHint || "",
+          ntfyTopic: res.ntfyTopic || "",
+          panelUrl: res.panelUrl || ""
+        };
+      }
+    } catch {}
+  }
+
   function openAlertSettingsModal() {
     if (A) A.unlockAudio();
     renderAlertSettingsModal();
     document.getElementById("alertSettingsModal")?.classList.remove("hidden");
+    loadCloudAlertConfigSilent().then(() => {
+      if (!document.getElementById("alertSettingsModal")?.classList.contains("hidden")) {
+        renderAlertSettingsModal();
+      }
+    });
   }
 
   function renderAlertSettingsModal() {
@@ -897,9 +929,13 @@
     if (!container || !A) return;
     const prefs = A.getPrefs();
     const notifPerm = A.getNotificationPermission();
-    const topic = A.getNtfyTopic();
+    const topic = cloudAlertConfig.ntfyTopic || A.getNtfyTopic();
     const wakeSupported = A.isWakeLockSupported();
     const wakeActive = A.isWakeLockActive();
+    const isSupabaseMode = S.getBackendMode() === "supabase";
+    const defaultPanelUrl =
+      cloudAlertConfig.panelUrl ||
+      (window.location.href.startsWith("https://") ? window.location.href.split("#")[0].split("?")[0] : "");
 
     const permBadge =
       notifPerm === "granted"
@@ -910,13 +946,58 @@
         ? `<span class="alert-status-pill warn">ℹ️ Não suportada neste navegador</span>`
         : `<span class="alert-status-pill warn">⚠️ Aguardando permissão</span>`;
 
+    const tgStatusBadge = cloudAlertConfig.telegramConfigured
+      ? `<span class="alert-status-pill ok">✅ Telegram Conectado na Nuvem (${S.escapeHtml(cloudAlertConfig.telegramTokenHint || "ativo")})</span>`
+      : `<span class="alert-status-pill warn">⭐ Recomendado para Tela Bloqueada (Android &amp; iPhone)</span>`;
+
     container.innerHTML = `
       <div class="alert-settings-sections">
-        <!-- Bloco 1: Modo Plantão no Painel -->
+        <!-- Bloco 1: TELEGRAM BOT (RECOMENDADO — 100% Confiável na Tela Bloqueada!) -->
+        <div class="alert-setting-box telegram-box">
+          <div class="alert-box-head">
+            <h4>✈️ 1. Bot do Telegram (RECOMENDADO p/ Tela Bloqueada)</h4>
+            <div style="margin:4px 0 6px;">${tgStatusBadge}</div>
+            <p>O <strong>Telegram</strong> não é bloqueado pela economia de bateria do Android nem do iPhone — toca em <strong>menos de 1 segundo com a tela apagada</strong> e permite escolher um <strong>toque de sirene/alarme exclusivo</strong> para os pedidos da loja!</p>
+          </div>
+
+          <ol class="ntfy-steps-list">
+            <li>No <strong>Supabase → SQL Editor</strong>, rode 1 vez o arquivo <code>supabase/alerts_upgrade.sql</code>.</li>
+            <li>No Telegram, abra <strong>@BotFather</strong> → envie <code>/newbot</code> → copie o <strong>Token</strong> gerado e envie <code>/start</code> no seu novo bot.</li>
+            <li>No Telegram, abra <strong>@userinfobot</strong> → envie <code>/start</code> → copie o seu número <strong>Id (Chat ID)</strong>.</li>
+            <li>Cole abaixo e salve — o token fica <strong>100% secreto</strong> no Supabase (nunca vai para o GitHub!).</li>
+          </ol>
+
+          <form id="telegramAlertConfigForm" class="tg-config-form">
+            <div class="field-group">
+              <label for="tgBotTokenInput">Token do Bot (@BotFather) ${cloudAlertConfig.telegramConfigured ? "(deixe vazio p/ manter o atual)" : "*"}</label>
+              <input type="password" id="tgBotTokenInput" placeholder="${cloudAlertConfig.telegramConfigured ? "Token salvo com segurança (" + S.escapeHtml(cloudAlertConfig.telegramTokenHint) + ")" : "Ex: 7123456789:AAH..."}" autocomplete="off">
+            </div>
+            <div class="tg-form-row">
+              <div class="field-group" style="flex:1;">
+                <label for="tgChatIdInput">Seu Chat ID (@userinfobot) *</label>
+                <input type="text" id="tgChatIdInput" value="${S.escapeHtml(cloudAlertConfig.telegramChatId)}" placeholder="Ex: 987654321">
+              </div>
+              <div class="field-group" style="flex:1;">
+                <label for="tgPanelUrlInput">Link do Painel (GitHub Pages)</label>
+                <input type="url" id="tgPanelUrlInput" value="${S.escapeHtml(defaultPanelUrl)}" placeholder="https://seuusuario.github.io/.../lojista.html">
+              </div>
+            </div>
+            <div class="tg-actions-row">
+              <button type="submit" class="btn btn-purple btn-sm" ${!isSupabaseMode ? "disabled" : ""}>💾 Salvar no Supabase</button>
+              <button type="button" class="btn btn-pink btn-sm" id="testTgNowBtn" ${!isSupabaseMode ? "disabled" : ""}>📲 Testar Agora</button>
+              <button type="button" class="btn btn-green btn-sm" id="testTgDelayBtn" ${!isSupabaseMode ? "disabled" : ""}>⏱️ Testar em 10s (Bloqueie a tela!)</button>
+            </div>
+          </form>
+          <p class="ntfy-hint" id="tgConfigStatus">
+            ${isSupabaseMode ? "Dica: toque em <strong>Testar em 10s</strong> e bloqueie a tela do celular imediatamente para confirmar o alarme com a tela apagada!" : "Conecte o Supabase em js/cloud-config.js para ativar o disparo pelo servidor."}
+          </p>
+        </div>
+
+        <!-- Bloco 2: Modo Plantão no Painel -->
         <div class="alert-setting-box">
           <div class="alert-box-head">
-            <h4>📢 1. Alerta Chamativo no Painel (Modo Plantão)</h4>
-            <p>Quando o painel estiver aberto no celular ou computador, dispara som alto, vibração e tela cheia piscante em até 8 segundos.</p>
+            <h4>📢 2. Alerta Chamativo no Painel Aberto (Modo Plantão)</h4>
+            <p>Quando o painel estiver aberto no balcão (celular ou PC), dispara som alto, vibração e tela cheia piscante em até 8 segundos.</p>
           </div>
 
           <label class="alert-toggle-row">
@@ -980,18 +1061,12 @@
           </button>
         </div>
 
-        <!-- Bloco 2: Push URGENTE mesmo com tela bloqueada (ntfy gratuito) -->
+        <!-- Bloco 3: Alternativa ntfy (Corrigida + Guia para destravar Tela Bloqueada) -->
         <div class="alert-setting-box ntfy-box">
           <div class="alert-box-head">
-            <h4>📱 2. Push URGENTE com Tela Bloqueada &amp; App Fechado (Grátis)</h4>
-            <p>Para o celular tocar <strong>mesmo no bolso, bloqueado e com o navegador fechado</strong> (Android e iPhone), conecte ao app gratuito <strong>ntfy</strong> em 3 passos:</p>
+            <h4>📱 3. Alternativa: App ntfy (Guia p/ Destravar Tela Bloqueada)</h4>
+            <p>Se quiser usar o app <strong>ntfy</strong> com a tela bloqueada, o celular bloqueia por padrão se a bateria estiver otimizada. Faça os ajustes abaixo e teste com o botão de <strong>10s</strong>:</p>
           </div>
-
-          <ol class="ntfy-steps-list">
-            <li>Instale o app grátis <strong>ntfy</strong> na Google Play (Android) ou App Store (iPhone).</li>
-            <li>Abra o app <strong>ntfy</strong>, toque no botão <strong>+</strong> e cole o canal privado abaixo.</li>
-            <li>Toque em <strong>Enviar Push de Teste</strong> abaixo — o celular vai tocar com <strong>Prioridade Máxima (Urgente)</strong>!</li>
-          </ol>
 
           <div class="ntfy-topic-box">
             <div style="min-width:0;flex:1;">
@@ -1001,18 +1076,113 @@
             <button type="button" class="btn btn-soft btn-sm" id="copyNtfyTopicBtn">📋 Copiar</button>
           </div>
 
-          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
-            <button type="button" class="btn btn-purple btn-sm" id="sendTestPushBtn" style="flex:1;">📲 Enviar Push de Teste para o Celular</button>
+          <div class="tg-actions-row" style="margin-top:10px;">
+            <button type="button" class="btn btn-purple btn-sm" id="sendTestPushBtn" style="flex:1;">📲 Testar ntfy Agora</button>
+            <button type="button" class="btn btn-green btn-sm" id="sendTestPushDelayBtn" style="flex:1;">⏱️ Testar em 10s (Bloqueie a tela!)</button>
           </div>
-          <p class="ntfy-hint" id="testPushStatus">Todo pedido finalizado no App do Cliente já dispara automaticamente um Push Urgente para este canal.</p>
+          <p class="ntfy-hint" id="testPushStatus">Envio atualizado com Prioridade 5 (Urgente) e agendamento no servidor ntfy para teste real com tela bloqueada.</p>
+
+          <div class="ntfy-fix-checklist">
+            <strong>🔧 Por que o ntfy não toca com a tela bloqueada? Verifique estes 3 itens no celular:</strong>
+            <ul>
+              <li><strong>Android (Samsung / Xiaomi / Motorola):</strong> Segure o ícone do <code>ntfy</code> → <em>Informações do app → Bateria →</em> marque <strong>Sem restrições</strong>. Dentro do app <code>ntfy</code> → <em>Configurações</em> → ative <strong>Entrega instantânea (Instant Delivery)</strong>. Em <em>Notificações → Categorias → Máxima/Urgente</em> → ative <strong>Tela de bloqueio + Pop-up + Som</strong>.</li>
+              <li><strong>iPhone (iOS):</strong> <em>Ajustes → Notificações → ntfy</em> → ative <strong>Tela Bloqueada</strong>, <strong>Banners (Persistente)</strong> e <strong>Sons</strong>. Se criou o canal antes de liberar notificações, apague o canal no <code>ntfy</code> e adicione novamente.</li>
+            </ul>
+          </div>
         </div>
 
         <div class="pwa-install-tip">
-          💡 <strong>Dica de ouro no celular:</strong> abra esta página (<code>lojista.html</code>) no Chrome ou Safari e toque em <strong>"Adicionar à tela inicial"</strong> para instalar o Painel do Lojista como um aplicativo próprio no seu celular!
+          💡 <strong>Dica de ouro no celular:</strong> abra <code>lojista.html</code> no Chrome ou Safari e toque em <strong>"Adicionar à tela inicial"</strong> para instalar o Painel do Lojista como aplicativo próprio!
         </div>
       </div>
     `;
 
+    // ---- Eventos Telegram Bot (Supabase Server-Side) ----
+    document.getElementById("telegramAlertConfigForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById("tgConfigStatus");
+      const tokenVal = document.getElementById("tgBotTokenInput")?.value.trim() || "";
+      const chatIdVal = document.getElementById("tgChatIdInput")?.value.trim() || "";
+      const panelUrlVal = document.getElementById("tgPanelUrlInput")?.value.trim() || "";
+
+      if (!cloudAlertConfig.telegramConfigured && !tokenVal) {
+        if (statusEl) statusEl.innerHTML = `<strong style="color:var(--danger);">Informe o Token do Bot gerado no @BotFather.</strong>`;
+        return;
+      }
+      if (!chatIdVal) {
+        if (statusEl) statusEl.innerHTML = `<strong style="color:var(--danger);">Informe o seu Chat ID obtido no @userinfobot.</strong>`;
+        return;
+      }
+
+      if (statusEl) statusEl.textContent = "⏳ Salvando configuração segura no Supabase...";
+      try {
+        const res = await S.callCloudRpc("brisa_admin_save_alert_config", {
+          p_pin: state.pin,
+          p_telegram_token: tokenVal || null,
+          p_telegram_chat_id: chatIdVal,
+          p_ntfy_topic: topic || "",
+          p_panel_url: panelUrlVal
+        });
+        if (!res || !res.ok) {
+          throw new Error(res?.error || "Não foi possível salvar.");
+        }
+        localStorage.setItem(CLOUD_ALERTS_FLAG, "1");
+        cloudAlertConfig = {
+          loaded: true,
+          telegramConfigured: Boolean(res.telegramConfigured),
+          telegramChatId: res.telegramChatId || chatIdVal,
+          telegramTokenHint: res.telegramTokenHint || "",
+          ntfyTopic: res.ntfyTopic || topic || "",
+          panelUrl: res.panelUrl || panelUrlVal
+        };
+        showToast("Bot do Telegram salvo com segurança no Supabase!");
+        renderAlertSettingsModal();
+        const freshStatus = document.getElementById("tgConfigStatus");
+        if (freshStatus) {
+          freshStatus.innerHTML = `<strong style="color:var(--green);">✅ Salvo no Supabase! Agora clique em "⏱️ Testar em 10s" e bloqueie a tela do celular para confirmar!</strong>`;
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Execute primeiro o arquivo <code>supabase/alerts_upgrade.sql</code> no SQL Editor do Supabase e clique em Salvar novamente.</strong>`;
+        }
+      }
+    });
+
+    async function runTelegramServerTest(delaySec) {
+      const statusEl = document.getElementById("tgConfigStatus");
+      if (statusEl) {
+        statusEl.innerHTML =
+          delaySec > 0
+            ? `<strong style="color:var(--purple);">⏱️ BLOQUEIE A TELA DO CELULAR AGORA! O servidor Supabase enviará o alerta no Telegram em ${delaySec} segundos...</strong>`
+            : "⏳ Disparando alerta de teste no Telegram pelo servidor Supabase...";
+      }
+      try {
+        const res = await S.callCloudRpc("brisa_admin_test_alert", {
+          p_pin: state.pin,
+          p_channel: "telegram",
+          p_delay_sec: delaySec
+        });
+        if (res && res.telegramSent) {
+          if (statusEl) {
+            statusEl.innerHTML = `<strong style="color:var(--green);">✅ Alerta disparado para o Telegram pelo servidor Supabase! Confira seu celular.</strong>`;
+          }
+          showToast("Teste do Telegram enviado!");
+        } else {
+          if (statusEl) {
+            statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Salve primeiro o Token e o Chat ID acima antes de testar.</strong>`;
+          }
+        }
+      } catch {
+        if (statusEl) {
+          statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Execute o arquivo <code>supabase/alerts_upgrade.sql</code> no SQL Editor do Supabase e salve seu Bot primeiro.</strong>`;
+        }
+      }
+    }
+
+    document.getElementById("testTgNowBtn")?.addEventListener("click", () => runTelegramServerTest(0));
+    document.getElementById("testTgDelayBtn")?.addEventListener("click", () => runTelegramServerTest(10));
+
+    // ---- Eventos Modo Plantão no Painel ----
     document.getElementById("prefAlertEnabled")?.addEventListener("change", (e) => {
       A.savePrefs({ enabled: e.target.checked });
       updateAlertsButtonUi();
@@ -1057,6 +1227,7 @@
 
     document.getElementById("simulateAlertBtn")?.addEventListener("click", simulateIncomingOrderAlert);
 
+    // ---- Eventos ntfy ----
     document.getElementById("copyNtfyTopicBtn")?.addEventListener("click", async () => {
       if (!topic) return;
       try {
@@ -1067,17 +1238,21 @@
       }
     });
 
-    document.getElementById("sendTestPushBtn")?.addEventListener("click", async () => {
+    async function runNtfyTest(delayStr) {
       const statusEl = document.getElementById("testPushStatus");
       if (!topic) {
         showToast("Configure um canal ntfyTopic em js/cloud-config.js.");
         return;
       }
-      if (statusEl) statusEl.textContent = "⏳ Enviando push urgente de teste...";
+      if (statusEl) {
+        statusEl.innerHTML = delayStr
+          ? `<strong style="color:var(--purple);">⏳ Agendando no servidor ntfy para daqui a 10 segundos...</strong>`
+          : "⏳ Enviando push urgente de teste (Prioridade 5)...";
+      }
       const res = await A.sendRemotePushAlert(
         {
           id: "TESTE",
-          customerName: "Teste de Alerta Brisa do Sol",
+          customerName: delayStr ? "Teste Tela Bloqueada (Brisa do Sol)" : "Teste de Alerta Brisa do Sol",
           phone: "(84) 99452-7534",
           mode: "delivery",
           address: "Seu celular recebeu o Push Urgente!",
@@ -1085,15 +1260,25 @@
           subtotal: 22.0,
           items: [{ qty: 1, name: "Ferrero Rocher 400 ml (Teste)", unitPrice: 22.0 }]
         },
-        topic
+        topic,
+        delayStr ? { delay: delayStr } : {}
       );
       if (res && res.ok) {
-        if (statusEl) statusEl.innerHTML = `<strong style="color:var(--green);">✅ Push URGENTE enviado para "${S.escapeHtml(topic)}"! Confira a notificação no app ntfy do celular.</strong>`;
-        showToast("Push de teste enviado!");
+        if (statusEl) {
+          statusEl.innerHTML = delayStr
+            ? `<strong style="color:var(--green);">⏱️ AGENDADO NO SERVIDOR! BLOQUEIE A TELA DO CELULAR AGORA — o alerta vai chegar em 10 segundos no canal "${S.escapeHtml(topic)}"!</strong>`
+            : `<strong style="color:var(--green);">✅ Push URGENTE (Prioridade 5) enviado para "${S.escapeHtml(topic)}"! Confira no app ntfy do celular.</strong>`;
+        }
+        showToast(delayStr ? "Bloqueie a tela! Chegará em 10s." : "Push ntfy enviado!");
       } else {
-        if (statusEl) statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Não foi possível enviar agora. Verifique sua conexão com a internet.</strong>`;
+        if (statusEl) {
+          statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Não foi possível enviar agora (${S.escapeHtml(res?.error || "HTTP " + (res?.status || "erro"))}). Verifique sua internet.</strong>`;
+        }
       }
-    });
+    }
+
+    document.getElementById("sendTestPushBtn")?.addEventListener("click", () => runNtfyTest(""));
+    document.getElementById("sendTestPushDelayBtn")?.addEventListener("click", () => runNtfyTest("10s"));
   }
 
   async function pollOrdersQuietly() {
@@ -2289,8 +2474,8 @@
       <!-- Sub-abas de Despesas & Custos -->
       <div class="filter-pills-row" style="margin-bottom:20px;">
         <button type="button" class="filter-pill ${state.expenseSubTab === "lancamentos" ? "active" : ""}" data-esub="lancamentos">🧾 Lançar &amp; Histórico de Compras (${state.expenses.length})</button>
-        <button type="button" class="filter-pill ${state.expenseSubTab === "insumos" ? "active" : ""}" data-esub="insumos">📦 Todos os 42 Produtos / Insumos</button>
-        <button type="button" class="filter-pill ${state.expenseSubTab === "fichas" ? "active" : ""}" data-esub="fichas">🥣 Custo &amp; Lucro do Cardápio (15 itens)</button>
+        <button type="button" class="filter-pill ${state.expenseSubTab === "insumos" ? "active" : ""}" data-esub="insumos">📦 Todos os ${resolvedSupplies.length} Produtos / Insumos</button>
+        <button type="button" class="filter-pill ${state.expenseSubTab === "fichas" ? "active" : ""}" data-esub="fichas">🥣 Custo &amp; Lucro do Cardápio (${menuCosts.length} itens)</button>
       </div>
 
       ${
@@ -2346,7 +2531,7 @@
         <div class="report-panel-head" style="margin-bottom:16px;">
           <div>
             <h3>${editing ? "✏️ Editar Despesa de Compra" : "➕ Registrar Despesa de Compra de Insumo"}</h3>
-            <p>Escolha qualquer um dos 42 produtos usados no cardápio (ou cadastre uma despesa operacional livre).</p>
+            <p>Escolha qualquer um dos ${resolvedSupplies.length} produtos usados no cardápio (ou cadastre uma despesa operacional livre).</p>
           </div>
           ${editing ? `<button type="button" class="btn btn-soft btn-sm" id="cancelEditExpenseBtn">Cancelar edição</button>` : ""}
         </div>
@@ -2355,7 +2540,7 @@
           <div class="field-group span-2">
             <label for="expSupplySelect">Produto / Insumo do Cardápio *</label>
             <select id="expSupplySelect">
-              <option value="">— Selecione um dos 42 insumos usados no cardápio —</option>
+              <option value="">— Selecione um dos ${resolvedSupplies.length} insumos usados no cardápio —</option>
               ${FC.SUPPLY_CATEGORIES.filter((c) => c.id !== "operacional")
                 .map(
                   (cat) => `
@@ -2506,8 +2691,8 @@
           ? `
         <div class="empty-state-box">
           <h3>Nenhuma despesa registrada neste filtro</h3>
-          <p>Use o formulário acima ou vá na aba <strong>"Todos os 42 Produtos / Insumos"</strong> para clicar em <strong>+ Comprar</strong> em qualquer ingrediente ou embalagem do cardápio.</p>
-          <button type="button" class="btn btn-purple btn-sm" data-esub="insumos">Ver Lista Completa dos 42 Insumos →</button>
+          <p>Use o formulário acima ou vá na aba <strong>"Todos os ${resolvedSupplies.length} Produtos / Insumos"</strong> para clicar em <strong>+ Comprar</strong> em qualquer ingrediente ou embalagem do cardápio.</p>
+          <button type="button" class="btn btn-purple btn-sm" data-esub="insumos">Ver Lista Completa dos ${resolvedSupplies.length} Insumos →</button>
         </div>
       `
           : `
@@ -2592,8 +2777,8 @@
       <div class="report-panel-card" style="margin-bottom:18px;">
         <div class="report-panel-head" style="margin-bottom:12px;">
           <div>
-            <h3>Catálogo Completo de Insumos Usados no Cardápio (42 Produtos)</h3>
-            <p>Ajuste o <strong>Preço de Compra</strong> e o <strong>Rendimento</strong> de qualquer insumo conforme sua nota fiscal — o custo por porção e a margem dos 15 itens do cardápio recalculam na hora!</p>
+            <h3>Catálogo Completo de Insumos Usados no Cardápio (${resolvedSupplies.length} Produtos)</h3>
+            <p>Ajuste o <strong>Preço de Compra</strong> e o <strong>Rendimento</strong> de qualquer insumo conforme sua nota fiscal — o custo por porção e a margem dos ${FC.MENU_RECIPES.length} itens do cardápio recalculam na hora!</p>
           </div>
           <button type="button" class="btn btn-soft btn-sm" id="resetSupplyCostsBtn">↺ Restaurar Referências</button>
         </div>
@@ -2678,7 +2863,7 @@
         <div class="report-panel-head" style="margin-bottom:14px;">
           <div>
             <h3>Custo Estimado &amp; Margem de Lucro — Todos os ${menuCosts.length} Itens do Cardápio</h3>
-            <p>Cálculo automático baseado nos custos de compra dos 42 insumos (embalagem + cremes + acompanhamentos + recheios + frutas + caldas + kit descartáveis).</p>
+            <p>Cálculo automático baseado nos custos de compra dos ${FC.DEFAULT_SUPPLIES.length} insumos (embalagem + cremes + acompanhamentos + recheios + frutas + caldas + kit descartáveis).</p>
           </div>
           <button type="button" class="btn btn-soft btn-sm" data-esub="insumos">✏️ Ajustar Preços dos Insumos</button>
         </div>
@@ -3159,7 +3344,7 @@
       });
     });
 
-    // ---- Catálogo dos 42 Insumos ----
+    // ---- Catálogo dos Insumos ----
     mainEl.querySelectorAll("[data-scat]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.supplyCatFilter = btn.dataset.scat;

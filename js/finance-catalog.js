@@ -1,23 +1,23 @@
 /**
- * Brisa do Sol Açaí — Catálogo Completo de Insumos (42 itens) & Fichas Técnicas dos 15 Produtos do Cardápio
- * Cobre 100% de todos os cremes, acompanhamentos tradicionais e gourmet, recheios,
- * itens da Linha Premium, frutas, coberturas e embalagens (isopor, garrafas e copos trufados).
+ * Brisa do Sol Açaí — Catálogo Completo de Insumos (48 itens) & Fichas Técnicas dos 11 Produtos do Cardápio
+ * Cobre 100% de todos os cremes (balde 5L), recheios e mousses, 15 acompanhamentos,
+ * 3 frutas, 3 caldas, Açaí na Garrafa (400/500 ml), Milk-Shake 400ml (com chantilly e tampa bolha) e embalagens.
  */
 window.BRISA_FINANCE_CATALOG = (function () {
   const SUPPLY_CATEGORIES = [
     { id: "cremes", label: "Cremes & Bases", icon: "🍨", color: "#683292" },
-    { id: "acomp_trad", label: "Acompanhamentos Tradicionais", icon: "🥜", color: "#d97706" },
-    { id: "acomp_gour", label: "Acompanhamentos Gourmet", icon: "🍫", color: "#9333ea" },
-    { id: "recheios_prem", label: "Recheios Gourmet & Linha Premium", icon: "👑", color: "#F83D8E" },
-    { id: "frutas", label: "Frutas Frescas", icon: "🍌", color: "#15803d" },
-    { id: "coberturas", label: "Coberturas & Caldas", icon: "🍓", color: "#e11d48" },
+    { id: "acomp_trad", label: "Acompanhamentos Clássicos", icon: "🥜", color: "#d97706" },
+    { id: "acomp_gour", label: "Acompanhamentos Especiais", icon: "🍫", color: "#9333ea" },
+    { id: "recheios_prem", label: "Recheios, Mousses & Premium", icon: "👑", color: "#F83D8E" },
+    { id: "frutas", label: "Frutas", icon: "🍌", color: "#15803d" },
+    { id: "coberturas", label: "Caldas & Coberturas", icon: "🍓", color: "#e11d48" },
     { id: "embalagens", label: "Embalagens & Descartáveis", icon: "📦", color: "#0284c7" },
     { id: "operacional", label: "Operacional & Outros", icon: "⚡", color: "#475569" }
   ];
 
-  // Todos os 42 insumos utilizados em todos os itens presentes no cardápio
+  // Todos os 46 insumos utilizados em todos os itens presentes no cardápio atual
   const DEFAULT_SUPPLIES = [
-    // 1. Cremes & Bases (11 itens — todos os 10 sabores de creme em balde/caixa 5 L + base de leite p/ Milk Shake)
+    // 1. Cremes & Bases (13 itens — 10 sabores de creme em balde/caixa 5 L + bases e chantilly p/ Milk-Shake)
     {
       id: "creme-acai",
       category: "cremes",
@@ -26,17 +26,27 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 65.0,
       defaultYield: 25,
       portionLabel: "porção 200 ml",
-      usedIn: "Tradicional, Gourmet, Garrafas, Milk Shake e Linha Premium"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copos Trufados 400 ml"
+    },
+    {
+      id: "creme-cupuacu",
+      category: "cremes",
+      name: "Cupuaçu",
+      packLabel: "Caixa / Balde 5 L",
+      defaultPrice: 64.0,
+      defaultYield: 25,
+      portionLabel: "porção 200 ml",
+      usedIn: "Brisa Supremo e Copo Trufado (opção de creme)"
     },
     {
       id: "creme-ninho",
       category: "cremes",
-      name: "Creme de Ninho",
+      name: "Ninho",
       packLabel: "Caixa / Balde 5 L",
       defaultPrice: 62.5,
       defaultYield: 25,
       portionLabel: "porção 200 ml",
-      usedIn: "Todos os itens do cardápio (opção de creme)"
+      usedIn: "Brisa Supremo e Copo Trufado (opção de creme)"
     },
     {
       id: "creme-ninho-trufado",
@@ -46,99 +56,109 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 66.0,
       defaultYield: 25,
       portionLabel: "porção 200 ml",
-      usedIn: "Todos os itens do cardápio (opção de creme)"
+      usedIn: "Brisa Supremo e Copo Trufado (opção de creme)"
     },
     {
       id: "creme-tapioca",
       category: "cremes",
-      name: "Creme de Tapioca",
+      name: "Tapioca",
       packLabel: "Caixa / Balde 5 L",
       defaultPrice: 59.0,
       defaultYield: 25,
       portionLabel: "porção 200 ml",
-      usedIn: "Todos os itens do cardápio (opção de creme)"
-    },
-    {
-      id: "creme-cupuacu",
-      category: "cremes",
-      name: "Creme de Cupuaçu",
-      packLabel: "Caixa / Balde 5 L",
-      defaultPrice: 64.0,
-      defaultYield: 25,
-      portionLabel: "porção 200 ml",
-      usedIn: "Todos os itens do cardápio (opção de creme)"
-    },
-    {
-      id: "creme-babaloo",
-      category: "cremes",
-      name: "Creme Babaloo Morango",
-      packLabel: "Caixa / Balde 5 L",
-      defaultPrice: 57.5,
-      defaultYield: 25,
-      portionLabel: "porção 200 ml",
-      usedIn: "Todos os itens do cardápio (opção de creme)"
-    },
-    {
-      id: "creme-menta",
-      category: "cremes",
-      name: "Creme Menta com Chocolate",
-      packLabel: "Caixa / Balde 5 L",
-      defaultPrice: 60.0,
-      defaultYield: 25,
-      portionLabel: "porção 200 ml",
-      usedIn: "Todos os itens do cardápio (opção de creme)"
+      usedIn: "Brisa Supremo e Copo Trufado (opção de creme)"
     },
     {
       id: "creme-abacaxi-suico",
       category: "cremes",
-      name: "Creme Abacaxi Suíço",
+      name: "Abacaxi Suíço",
       packLabel: "Caixa / Balde 5 L",
       defaultPrice: 59.0,
       defaultYield: 25,
       portionLabel: "porção 200 ml",
-      usedIn: "Todos os itens do cardápio (opção de creme)"
+      usedIn: "Brisa Supremo e Copo Trufado (opção de creme)"
     },
     {
       id: "creme-floresta-negra",
       category: "cremes",
-      name: "Creme Floresta Negra",
+      name: "Floresta Negra",
       packLabel: "Caixa / Balde 5 L",
       defaultPrice: 62.0,
       defaultYield: 25,
       portionLabel: "porção 200 ml",
-      usedIn: "Todos os itens do cardápio (opção de creme)"
+      usedIn: "Brisa Supremo e Copo Trufado (opção de creme)"
     },
     {
       id: "creme-chiclete-banana",
       category: "cremes",
-      name: "Creme Chiclete com Banana",
+      name: "Chiclete com Banana",
       packLabel: "Caixa / Balde 5 L",
       defaultPrice: 57.5,
       defaultYield: 25,
       portionLabel: "porção 200 ml",
-      usedIn: "Todos os itens do cardápio (opção de creme)"
+      usedIn: "Brisa Supremo e Copo Trufado (opção de creme)"
+    },
+    {
+      id: "creme-babaloo",
+      category: "cremes",
+      name: "Morango ou Babaloo",
+      packLabel: "Caixa / Balde 5 L",
+      defaultPrice: 57.5,
+      defaultYield: 25,
+      portionLabel: "porção 200 ml",
+      usedIn: "Brisa Supremo e Copo Trufado (opção de creme)"
+    },
+    {
+      id: "creme-menta",
+      category: "cremes",
+      name: "Menta com Chocolate",
+      packLabel: "Caixa / Balde 5 L",
+      defaultPrice: 60.0,
+      defaultYield: 25,
+      portionLabel: "porção 200 ml",
+      usedIn: "Brisa Supremo e Copo Trufado (opção de creme)"
     },
     {
       id: "base-leite-shake",
       category: "cremes",
-      name: "Leite Integral / Base p/ Milk Shake",
+      name: "Leite Integral / Base p/ Milk-Shake",
       packLabel: "Caixa c/ 12 L",
       defaultPrice: 62.0,
       defaultYield: 60,
       portionLabel: "porção 200 ml",
-      usedIn: "Milk Shake na Garrafa 400 ml e 500 ml"
+      usedIn: "Milk-Shake 400 ml (Morango, Chocolate e Maltine)"
+    },
+    {
+      id: "base-sorvete-shake",
+      category: "cremes",
+      name: "Sorvete / Saborizante Milk-Shake (Morango, Choc., Maltine)",
+      packLabel: "Caixa / Balde 5 L",
+      defaultPrice: 58.0,
+      defaultYield: 25,
+      portionLabel: "porção 200 ml",
+      usedIn: "Milk-Shake 400 ml (copo tampa bolha)"
+    },
+    {
+      id: "chantilly-shake",
+      category: "cremes",
+      name: "Chantilly p/ Milk-Shake",
+      packLabel: "Caixa 1 L (Chantilly)",
+      defaultPrice: 24.0,
+      defaultYield: 25,
+      portionLabel: "cobertura p/ 1 copo",
+      usedIn: "Milk-Shake 400 ml (acompanha Chantilly)"
     },
 
-    // 2. Acompanhamentos Tradicionais (9 itens)
+    // 2. Acompanhamentos Clássicos (11 itens)
     {
       id: "acomp-leite-po",
       category: "acomp_trad",
-      name: "Leite em Pó",
+      name: "Leite em pó",
       packLabel: "Pacote 1 kg",
       defaultPrice: 36.0,
       defaultYield: 50,
       portionLabel: "porção 20 g",
-      usedIn: "Tradicional, Gourmet, Açaí na Garrafa e Leitinho Gold"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
       id: "acomp-farinha-lactea",
@@ -148,17 +168,17 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 26.0,
       defaultYield: 50,
       portionLabel: "porção 20 g",
-      usedIn: "Açaí Tradicional e Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
       id: "acomp-mms",
       category: "acomp_trad",
-      name: "M&Ms / Confeitos de Chocolate",
+      name: "M&M",
       packLabel: "Pacote 1 kg",
       defaultPrice: 64.0,
       defaultYield: 50,
       portionLabel: "porção 20 g",
-      usedIn: "Açaí Tradicional e Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
       id: "acomp-jujuba",
@@ -168,27 +188,27 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 18.0,
       defaultYield: 50,
       portionLabel: "porção 20 g",
-      usedIn: "Açaí Tradicional e Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
       id: "acomp-sucrilho",
       category: "acomp_trad",
-      name: "Sucrilho / Cereal",
+      name: "Sucrilhos",
       packLabel: "Pacote 1 kg",
       defaultPrice: 24.0,
       defaultYield: 50,
       portionLabel: "porção 20 g",
-      usedIn: "Açaí Tradicional e Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
       id: "acomp-granola",
       category: "acomp_trad",
-      name: "Granola Crocante",
+      name: "Granola",
       packLabel: "Pacote 1 kg",
       defaultPrice: 22.0,
       defaultYield: 40,
       portionLabel: "porção 25 g",
-      usedIn: "Açaí Tradicional e Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
       id: "acomp-pacoca",
@@ -198,7 +218,7 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 22.0,
       defaultYield: 50,
       portionLabel: "1 unidade",
-      usedIn: "Açaí Tradicional e Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
       id: "acomp-chocoball",
@@ -208,29 +228,49 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 28.0,
       defaultYield: 50,
       portionLabel: "porção 20 g",
-      usedIn: "Açaí Tradicional e Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
       id: "acomp-amendoim",
       category: "acomp_trad",
-      name: "Amendoim Triturado",
+      name: "Amendoim",
       packLabel: "Pacote 1 kg",
       defaultPrice: 22.0,
       defaultYield: 50,
       portionLabel: "porção 20 g",
-      usedIn: "Açaí Tradicional, Gourmet e Copo Ferrero Rocher"
+      usedIn: "Brisa Supremo, Copo Trufado e Ferrero Rocher"
+    },
+    {
+      id: "acomp-aveia",
+      category: "acomp_trad",
+      name: "Aveia em Flocos",
+      packLabel: "Pacote 1 kg",
+      defaultPrice: 14.0,
+      defaultYield: 50,
+      portionLabel: "porção 20 g",
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
+    },
+    {
+      id: "acomp-coco-ralado",
+      category: "acomp_trad",
+      name: "Coco Ralado",
+      packLabel: "Pacote 1 kg",
+      defaultPrice: 32.0,
+      defaultYield: 50,
+      portionLabel: "porção 20 g",
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
 
-    // 3. Acompanhamentos Gourmet (4 itens)
+    // 3. Acompanhamentos Especiais (4 itens)
     {
-      id: "gour-bis",
+      id: "gour-ovomaltine",
       category: "acomp_gour",
-      name: "Bis",
-      packLabel: "4 Caixas (80 un)",
-      defaultPrice: 26.0,
-      defaultYield: 40,
-      portionLabel: "2 unidades",
-      usedIn: "Açaí Gourmet (200/300/500 ml)"
+      name: "Ovomaltine",
+      packLabel: "Pacote 1 kg",
+      defaultPrice: 48.0,
+      defaultYield: 50,
+      portionLabel: "porção 20 g",
+      usedIn: "Brisa Supremo, Copo Trufado e Milk-Shake Maltine"
     },
     {
       id: "gour-gotas-choc",
@@ -240,79 +280,79 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 38.0,
       defaultYield: 45,
       portionLabel: "porção 22 g",
-      usedIn: "Açaí Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
       id: "gour-canudinho",
       category: "acomp_gour",
-      name: "Canudinho Wafer",
+      name: "Canudinho",
       packLabel: "Balde c/ 100 un",
       defaultPrice: 28.0,
       defaultYield: 50,
       portionLabel: "2 unidades",
-      usedIn: "Açaí Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
-      id: "gour-ovomaltine",
+      id: "gour-bis",
       category: "acomp_gour",
-      name: "Ovomaltine",
-      packLabel: "Pacote 1 kg",
-      defaultPrice: 48.0,
-      defaultYield: 50,
-      portionLabel: "porção 20 g",
-      usedIn: "Açaí Gourmet (200/300/500 ml)"
+      name: "Bis",
+      packLabel: "4 Caixas (80 un)",
+      defaultPrice: 26.0,
+      defaultYield: 40,
+      portionLabel: "2 unidades",
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
 
-    // 4. Recheios Gourmet & Especiais da Linha Premium (6 itens)
-    {
-      id: "rech-pistache",
-      category: "recheios_prem",
-      name: "Creme / Recheio de Pistache",
-      packLabel: "Balde 1 kg",
-      defaultPrice: 95.0,
-      defaultYield: 25,
-      portionLabel: "porção 40 g",
-      usedIn: "Açaí Gourmet e Copo Tentação de Pistache 400 ml"
-    },
+    // 4. Recheios, Mousses & Linha Premium (6 itens)
     {
       id: "rech-avela",
       category: "recheios_prem",
-      name: "Chocolate de Avelã / Creme de Avelã",
+      name: "Recheio de Avelã",
       packLabel: "Balde 3 kg",
       defaultPrice: 96.0,
       defaultYield: 60,
       portionLabel: "porção 50 g",
-      usedIn: "Açaí Gourmet, Ferrero Rocher e Supremo Maracujá"
+      usedIn: "Brisa Supremo, Ferrero Rocher e Supremo Maracujá"
     },
     {
-      id: "prem-mousse-maracuja",
+      id: "rech-pistache",
       category: "recheios_prem",
-      name: "Mousse de Maracujá (Recheio Trufado)",
-      packLabel: "Balde / Receita 2 kg",
-      defaultPrice: 58.0,
-      defaultYield: 35,
-      portionLabel: "porção 55 g",
-      usedIn: "Copo Trufado Supremo Maracujá 400 ml"
+      name: "Recheio de Pistache",
+      packLabel: "Balde 1 kg",
+      defaultPrice: 95.0,
+      defaultYield: 25,
+      portionLabel: "porção 40 g",
+      usedIn: "Brisa Supremo e Copo Tentação de Pistache 400 ml"
     },
     {
       id: "prem-creme-leitinho",
       category: "recheios_prem",
-      name: "Creme de Leitinho (Recheio Trufado)",
+      name: "Recheio de Leitinho",
       packLabel: "Balde / Receita 2 kg",
       defaultPrice: 64.0,
       defaultYield: 35,
       portionLabel: "porção 55 g",
-      usedIn: "Copo Trufado Leitinho Gold 400 ml"
+      usedIn: "Brisa Supremo e Copo Trufado Leitinho Gold 400 ml"
     },
     {
       id: "prem-delicia-abacaxi",
       category: "recheios_prem",
-      name: "Doce Delícia de Abacaxi (Recheio)",
+      name: "Mousse de Abacaxi (Recheio)",
       packLabel: "Balde / Receita 2 kg",
       defaultPrice: 54.0,
       defaultYield: 35,
       portionLabel: "porção 55 g",
-      usedIn: "Copo Trufado Delícia de Abacaxi 400 ml"
+      usedIn: "Brisa Supremo e Copo Trufado Delícia de Abacaxi 400 ml"
+    },
+    {
+      id: "prem-mousse-maracuja",
+      category: "recheios_prem",
+      name: "Mousse de Maracujá (Recheio)",
+      packLabel: "Balde / Receita 2 kg",
+      defaultPrice: 58.0,
+      defaultYield: 35,
+      portionLabel: "porção 55 g",
+      usedIn: "Brisa Supremo e Copo Trufado Supremo Maracujá 400 ml"
     },
     {
       id: "prem-bombom-ferrero",
@@ -325,48 +365,58 @@ window.BRISA_FINANCE_CATALOG = (function () {
       usedIn: "Copo Trufado Ferrero Rocher 400 ml"
     },
 
-    // 5. Frutas Frescas (2 itens)
+    // 5. Frutas (3 itens)
     {
       id: "fruta-banana",
       category: "frutas",
-      name: "Banana Prata / Nanica",
+      name: "Banana",
       packLabel: "Dúzia (~1,5 kg)",
       defaultPrice: 10.0,
       defaultYield: 15,
       portionLabel: "porção fatiada",
-      usedIn: "Açaí Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
     {
       id: "fruta-uva",
       category: "frutas",
-      name: "Uva Sem Semente",
+      name: "Uva",
       packLabel: "Bandeja 500 g",
       defaultPrice: 12.0,
       defaultYield: 12,
       portionLabel: "porção 40 g",
-      usedIn: "Açaí Gourmet (200/300/500 ml)"
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
+    },
+    {
+      id: "fruta-abacaxi-cremoso",
+      category: "frutas",
+      name: "Abacaxi Cremoso",
+      packLabel: "Pote / Receita 1 kg",
+      defaultPrice: 24.0,
+      defaultYield: 20,
+      portionLabel: "porção 50 g",
+      usedIn: "Brisa Supremo (200/300/500 ml) e Copo Trufado"
     },
 
-    // 6. Coberturas & Caldas (3 itens)
+    // 6. Caldas & Coberturas (3 itens)
     {
       id: "cob-morango",
       category: "coberturas",
-      name: "Cobertura de Morango",
+      name: "Calda de Morango",
       packLabel: "Frasco 1,3 kg",
       defaultPrice: 22.0,
       defaultYield: 50,
       portionLabel: "porção 25 g",
-      usedIn: "Tradicional, Gourmet e Milk Shake na Garrafa"
+      usedIn: "Brisa Supremo e Milk-Shake Morango"
     },
     {
       id: "cob-chocolate",
       category: "coberturas",
-      name: "Cobertura de Chocolate",
+      name: "Calda de Chocolate",
       packLabel: "Frasco 1,3 kg",
       defaultPrice: 24.0,
       defaultYield: 50,
       portionLabel: "porção 25 g",
-      usedIn: "Tradicional, Gourmet e Milk Shake na Garrafa"
+      usedIn: "Brisa Supremo e Milk-Shake Chocolate / Maltine"
     },
     {
       id: "cob-leite-condensado",
@@ -376,10 +426,10 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 6.5,
       defaultYield: 10,
       portionLabel: "porção 40 g",
-      usedIn: "Tradicional, Gourmet, Açaí na Garrafa e Milk Shake"
+      usedIn: "Brisa Supremo (200/300/500 ml)"
     },
 
-    // 7. Embalagens & Descartáveis (7 itens)
+    // 7. Embalagens & Descartáveis (6 itens)
     {
       id: "emb-isopor-200",
       category: "embalagens",
@@ -388,7 +438,7 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 34.0,
       defaultYield: 100,
       portionLabel: "1 pote + tampa",
-      usedIn: "Açaí Tradicional 200 ml e Gourmet 200 ml"
+      usedIn: "Brisa Supremo 200 ml"
     },
     {
       id: "emb-isopor-300",
@@ -398,7 +448,7 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 42.0,
       defaultYield: 100,
       portionLabel: "1 pote + tampa",
-      usedIn: "Açaí Tradicional 300 ml e Gourmet 300 ml"
+      usedIn: "Brisa Supremo 300 ml"
     },
     {
       id: "emb-isopor-500",
@@ -408,7 +458,7 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 54.0,
       defaultYield: 100,
       portionLabel: "1 pote + tampa",
-      usedIn: "Açaí Tradicional 500 ml e Gourmet 500 ml"
+      usedIn: "Brisa Supremo 500 ml"
     },
     {
       id: "emb-garrafa-400",
@@ -418,7 +468,7 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 95.0,
       defaultYield: 100,
       portionLabel: "1 garrafa",
-      usedIn: "Açaí na Garrafa 400 ml e Milk Shake na Garrafa 400 ml"
+      usedIn: "Açaí na Garrafa 400 ml"
     },
     {
       id: "emb-garrafa-500",
@@ -428,12 +478,22 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 110.0,
       defaultYield: 100,
       portionLabel: "1 garrafa",
-      usedIn: "Açaí na Garrafa 500 ml e Milk Shake na Garrafa 500 ml"
+      usedIn: "Açaí na Garrafa 500 ml"
+    },
+    {
+      id: "emb-copo-bolha-400",
+      category: "embalagens",
+      name: "Copo 400 ml c/ Tampa Bolha (Milk-Shake)",
+      packLabel: "Fardo c/ 50 un",
+      defaultPrice: 52.0,
+      defaultYield: 50,
+      portionLabel: "1 copo + tampa bolha",
+      usedIn: "Milk-Shake 400 ml com Chantilly"
     },
     {
       id: "emb-copo-premium-400",
       category: "embalagens",
-      name: "Copo Transparente 400 ml c/ Tampa (Premium)",
+      name: "Copo Transparente 400 ml c/ Tampa (Copo Trufado)",
       packLabel: "Fardo c/ 50 un",
       defaultPrice: 48.0,
       defaultYield: 50,
@@ -448,7 +508,7 @@ window.BRISA_FINANCE_CATALOG = (function () {
       defaultPrice: 28.0,
       defaultYield: 100,
       portionLabel: "1 kit expedição",
-      usedIn: "Todos os 15 itens do cardápio (Retirada e Delivery)"
+      usedIn: "Todos os itens do cardápio (Retirada e Delivery)"
     }
   ];
 
@@ -481,105 +541,81 @@ window.BRISA_FINANCE_CATALOG = (function () {
     return list.reduce((acc, s) => acc + s.unitCost, 0) / list.length;
   }
 
-  // Fichas técnicas completas de TODOS os 15 produtos presentes no cardápio
-  // Cada receita soma os insumos exatos + média das escolhas livres do cliente
+  function avgAllToppings(m) {
+    const trad = avgCategoryUnitCost(m, "acomp_trad");
+    const gour = avgCategoryUnitCost(m, "acomp_gour");
+    return (trad * 11 + gour * 4) / 15;
+  }
+
+  function avgFillingsAndSyrups(m) {
+    const items = [
+      m["rech-avela"].unitCost,
+      m["rech-pistache"].unitCost,
+      m["prem-creme-leitinho"].unitCost,
+      m["prem-delicia-abacaxi"].unitCost,
+      m["prem-mousse-maracuja"].unitCost,
+      m["cob-morango"].unitCost,
+      m["cob-chocolate"].unitCost,
+      m["cob-leite-condensado"].unitCost
+    ];
+    return items.reduce((a, b) => a + b, 0) / items.length;
+  }
+
+  const NON_CREAM_IDS = ["base-leite-shake", "base-sorvete-shake", "chantilly-shake"];
+
+  // Fichas técnicas completas de TODOS os 9 produtos presentes no cardápio atual
   const MENU_RECIPES = [
     {
-      productId: "trad-200",
-      name: "Açaí Tradicional 200 ml",
-      categoryLabel: "Açaí Tradicional",
-      salePrice: 8.0,
-      compositionText: "Isopor 200 ml + Creme (200 ml) + 2 Acomp. Trad. + 1 Cobertura + Kit",
-      calcCost: (m) =>
-        m["emb-isopor-200"].unitCost +
-        1.0 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        2 * avgCategoryUnitCost(m, "acomp_trad") +
-        1 * avgCategoryUnitCost(m, "coberturas") +
-        m["emb-kit-descartaveis"].unitCost
-    },
-    {
-      productId: "trad-300",
-      name: "Açaí Tradicional 300 ml",
-      categoryLabel: "Açaí Tradicional",
-      salePrice: 13.0,
-      compositionText: "Isopor 300 ml + Creme (300 ml) + 3 Acomp. Trad. + 1 Cobertura + Kit",
-      calcCost: (m) =>
-        m["emb-isopor-300"].unitCost +
-        1.5 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        3 * avgCategoryUnitCost(m, "acomp_trad") +
-        1 * avgCategoryUnitCost(m, "coberturas") +
-        m["emb-kit-descartaveis"].unitCost
-    },
-    {
-      productId: "trad-500",
-      name: "Açaí Tradicional 500 ml",
-      categoryLabel: "Açaí Tradicional",
-      salePrice: 17.0,
-      compositionText: "Isopor 500 ml + Creme (500 ml) + 5 Acomp. Trad. + 1 Cobertura + Kit",
-      calcCost: (m) =>
-        m["emb-isopor-500"].unitCost +
-        2.3 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        5 * avgCategoryUnitCost(m, "acomp_trad") +
-        1 * avgCategoryUnitCost(m, "coberturas") +
-        m["emb-kit-descartaveis"].unitCost
-    },
-    {
-      productId: "gour-200",
-      name: "Açaí Gourmet 200 ml",
-      categoryLabel: "Açaí Gourmet",
+      productId: "supremo-200",
+      name: "Brisa Supremo 200 ml",
+      categoryLabel: "Brisa Supremo",
       salePrice: 10.0,
-      compositionText: "Isopor 200 ml + Creme + 2 Acomp. + 1 Recheio Nobre + 1 Fruta + 1 Cob. + Kit",
+      compositionText: "Isopor 200 ml + 2 Cremes + 3 Acompanhamentos + 1 Recheio/Calda + 1 Fruta + Kit",
       calcCost: (m) =>
         m["emb-isopor-200"].unitCost +
-        0.95 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        1 * avgCategoryUnitCost(m, "acomp_trad") +
-        1 * avgCategoryUnitCost(m, "acomp_gour") +
-        0.5 * (m["rech-pistache"].unitCost + m["rech-avela"].unitCost) * 0.75 +
-        1 * avgCategoryUnitCost(m, "frutas") +
-        1 * avgCategoryUnitCost(m, "coberturas") +
+        0.95 * avgCategoryUnitCost(m, "cremes", NON_CREAM_IDS) +
+        3 * avgAllToppings(m) * 0.75 +
+        1 * avgFillingsAndSyrups(m) * 0.7 +
+        1 * avgCategoryUnitCost(m, "frutas") * 0.8 +
         m["emb-kit-descartaveis"].unitCost
     },
     {
-      productId: "gour-300",
-      name: "Açaí Gourmet 300 ml",
-      categoryLabel: "Açaí Gourmet",
-      salePrice: 15.0,
-      compositionText: "Isopor 300 ml + Creme + 3 Acomp. + 1 Recheio Nobre + 1 Fruta + 1 Cob. + Kit",
+      productId: "supremo-300",
+      name: "Brisa Supremo 300 ml",
+      categoryLabel: "Brisa Supremo",
+      salePrice: 16.0,
+      compositionText: "Isopor 300 ml + 2 Cremes + 3 Acompanhamentos + 1 Recheio/Calda + 1 Fruta + Kit",
       calcCost: (m) =>
         m["emb-isopor-300"].unitCost +
-        1.4 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        1.5 * avgCategoryUnitCost(m, "acomp_trad") +
-        1.5 * avgCategoryUnitCost(m, "acomp_gour") +
-        0.5 * (m["rech-pistache"].unitCost + m["rech-avela"].unitCost) +
+        1.45 * avgCategoryUnitCost(m, "cremes", NON_CREAM_IDS) +
+        3 * avgAllToppings(m) +
+        1 * avgFillingsAndSyrups(m) +
         1 * avgCategoryUnitCost(m, "frutas") +
-        1 * avgCategoryUnitCost(m, "coberturas") +
         m["emb-kit-descartaveis"].unitCost
     },
     {
-      productId: "gour-500",
-      name: "Açaí Gourmet 500 ml",
-      categoryLabel: "Açaí Gourmet",
-      salePrice: 20.0,
-      compositionText: "Isopor 500 ml + Creme (3 sab.) + 4 Acomp. + 1 Recheio Nobre + 1 Fruta + 1 Cob. + Kit",
+      productId: "supremo-500",
+      name: "Brisa Supremo 500 ml",
+      categoryLabel: "Brisa Supremo",
+      salePrice: 21.0,
+      compositionText: "Isopor 500 ml + 2 Cremes + 3 Acompanhamentos + 1 Recheio/Calda + 1 Fruta + Kit",
       calcCost: (m) =>
         m["emb-isopor-500"].unitCost +
-        2.15 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        2 * avgCategoryUnitCost(m, "acomp_trad") +
-        2 * avgCategoryUnitCost(m, "acomp_gour") +
-        0.5 * (m["rech-pistache"].unitCost + m["rech-avela"].unitCost) * 1.15 +
-        1 * avgCategoryUnitCost(m, "frutas") +
-        1 * avgCategoryUnitCost(m, "coberturas") +
+        2.25 * avgCategoryUnitCost(m, "cremes", NON_CREAM_IDS) +
+        3 * avgAllToppings(m) * 1.15 +
+        1 * avgFillingsAndSyrups(m) * 1.15 +
+        1 * avgCategoryUnitCost(m, "frutas") * 1.15 +
         m["emb-kit-descartaveis"].unitCost
     },
     {
       productId: "garrafa-400",
       name: "Açaí na Garrafa 400 ml",
-      categoryLabel: "Garrafas & Milk Shake",
+      categoryLabel: "Açaí na Garrafa",
       salePrice: 13.0,
       compositionText: "Garrafa 400 ml + Cremes (até 2 sab.) + Leite em Pó + Leite Condensado + Kit",
       calcCost: (m) =>
         m["emb-garrafa-400"].unitCost +
-        1.75 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
+        1.75 * avgCategoryUnitCost(m, "cremes", NON_CREAM_IDS) +
         1.2 * m["acomp-leite-po"].unitCost +
         1.2 * m["cob-leite-condensado"].unitCost +
         m["emb-kit-descartaveis"].unitCost
@@ -587,40 +623,28 @@ window.BRISA_FINANCE_CATALOG = (function () {
     {
       productId: "garrafa-500",
       name: "Açaí na Garrafa 500 ml",
-      categoryLabel: "Garrafas & Milk Shake",
+      categoryLabel: "Açaí na Garrafa",
       salePrice: 16.0,
       compositionText: "Garrafa 500 ml + Cremes (até 2 sab.) + Leite em Pó + Leite Condensado + Kit",
       calcCost: (m) =>
         m["emb-garrafa-500"].unitCost +
-        2.2 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
+        2.2 * avgCategoryUnitCost(m, "cremes", NON_CREAM_IDS) +
         1.5 * m["acomp-leite-po"].unitCost +
         1.5 * m["cob-leite-condensado"].unitCost +
         m["emb-kit-descartaveis"].unitCost
     },
     {
       productId: "milkshake-400",
-      name: "Milk Shake na Garrafa 400 ml",
-      categoryLabel: "Garrafas & Milk Shake",
-      salePrice: 13.0,
-      compositionText: "Garrafa 400 ml + Creme (até 2 sab.) + Base Leite Integral + 1 Cobertura + Kit",
+      name: "Milk-Shake 400 ml (Tampa Bolha + Chantilly)",
+      categoryLabel: "Milk-Shake",
+      salePrice: 17.0,
+      compositionText: "Copo 400 ml Tampa Bolha + Sorvete/Sabor (Morango/Choc./Maltine) + Leite + Chantilly + Calda + Kit",
       calcCost: (m) =>
-        m["emb-garrafa-400"].unitCost +
-        1.1 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        1.0 * m["base-leite-shake"].unitCost +
-        1.2 * avgCategoryUnitCost(m, "coberturas") +
-        m["emb-kit-descartaveis"].unitCost
-    },
-    {
-      productId: "milkshake-500",
-      name: "Milk Shake na Garrafa 500 ml",
-      categoryLabel: "Garrafas & Milk Shake",
-      salePrice: 16.0,
-      compositionText: "Garrafa 500 ml + Creme (até 2 sab.) + Base Leite Integral + 1 Cobertura + Kit",
-      calcCost: (m) =>
-        m["emb-garrafa-500"].unitCost +
-        1.4 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        1.25 * m["base-leite-shake"].unitCost +
-        1.4 * avgCategoryUnitCost(m, "coberturas") +
+        m["emb-copo-bolha-400"].unitCost +
+        1.25 * m["base-sorvete-shake"].unitCost +
+        0.9 * m["base-leite-shake"].unitCost +
+        1.0 * m["chantilly-shake"].unitCost +
+        1.0 * avgCategoryUnitCost(m, "coberturas") +
         m["emb-kit-descartaveis"].unitCost
     },
     {
@@ -628,13 +652,14 @@ window.BRISA_FINANCE_CATALOG = (function () {
       name: "Ferrero Rocher (Copo Trufado 400 ml)",
       categoryLabel: "Linha Premium",
       salePrice: 22.0,
-      compositionText: "Copo 400 ml + Creme Base + Creme de Avelã (truf.+rech.) + Amendoim + Bombom Ferrero + Kit",
+      compositionText: "Copo 400 ml + Trufado Avelã + 2 Cremes + 1 Fruta + 1 Acomp. + Bombom Ferrero + Kit",
       calcCost: (m) =>
         m["emb-copo-premium-400"].unitCost +
-        1.25 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        2.5 * m["rech-avela"].unitCost +
-        1.5 * m["acomp-amendoim"].unitCost +
-        1 * m["prem-bombom-ferrero"].unitCost +
+        1.2 * avgCategoryUnitCost(m, "cremes", NON_CREAM_IDS) +
+        2.0 * m["rech-avela"].unitCost +
+        1.0 * avgCategoryUnitCost(m, "frutas") +
+        1.0 * avgAllToppings(m) +
+        1.0 * m["prem-bombom-ferrero"].unitCost +
         m["emb-kit-descartaveis"].unitCost
     },
     {
@@ -642,12 +667,14 @@ window.BRISA_FINANCE_CATALOG = (function () {
       name: "Supremo Maracujá (Copo Trufado 400 ml)",
       categoryLabel: "Linha Premium",
       salePrice: 22.0,
-      compositionText: "Copo 400 ml + Creme Base + Mousse Maracujá (truf.+2 rech.) + Creme de Avelã + Kit",
+      compositionText: "Copo 400 ml + Trufado Maracujá/Avelã + 2 Cremes + 1 Fruta + 1 Acomp. + Kit",
       calcCost: (m) =>
         m["emb-copo-premium-400"].unitCost +
-        1.25 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        2.6 * m["prem-mousse-maracuja"].unitCost +
-        1.0 * m["rech-avela"].unitCost +
+        1.2 * avgCategoryUnitCost(m, "cremes", NON_CREAM_IDS) +
+        2.2 * m["prem-mousse-maracuja"].unitCost +
+        0.8 * m["rech-avela"].unitCost +
+        1.0 * avgCategoryUnitCost(m, "frutas") +
+        1.0 * avgAllToppings(m) +
         m["emb-kit-descartaveis"].unitCost
     },
     {
@@ -655,12 +682,14 @@ window.BRISA_FINANCE_CATALOG = (function () {
       name: "Leitinho Gold (Copo Trufado 400 ml)",
       categoryLabel: "Linha Premium",
       salePrice: 22.0,
-      compositionText: "Copo 400 ml + Creme Base + Creme de Leitinho (truf.+2 rech.) + Leite em Pó + Kit",
+      compositionText: "Copo 400 ml + Trufado Leitinho + 2 Cremes + 1 Fruta + 1 Acomp. + Leite em Pó + Kit",
       calcCost: (m) =>
         m["emb-copo-premium-400"].unitCost +
-        1.25 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        2.6 * m["prem-creme-leitinho"].unitCost +
-        2.0 * m["acomp-leite-po"].unitCost +
+        1.2 * avgCategoryUnitCost(m, "cremes", NON_CREAM_IDS) +
+        2.2 * m["prem-creme-leitinho"].unitCost +
+        1.0 * m["acomp-leite-po"].unitCost +
+        1.0 * avgCategoryUnitCost(m, "frutas") +
+        1.0 * avgAllToppings(m) +
         m["emb-kit-descartaveis"].unitCost
     },
     {
@@ -668,23 +697,27 @@ window.BRISA_FINANCE_CATALOG = (function () {
       name: "Delícia de Abacaxi (Copo Trufado 400 ml)",
       categoryLabel: "Linha Premium",
       salePrice: 22.0,
-      compositionText: "Copo 400 ml + Creme Base + Doce Delícia de Abacaxi (truf.+2 rech.+cob.) + Kit",
+      compositionText: "Copo 400 ml + Trufado Abacaxi + 2 Cremes + 1 Fruta + 1 Acomp. + Kit",
       calcCost: (m) =>
         m["emb-copo-premium-400"].unitCost +
-        1.25 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        2.8 * m["prem-delicia-abacaxi"].unitCost +
+        1.2 * avgCategoryUnitCost(m, "cremes", NON_CREAM_IDS) +
+        2.4 * m["prem-delicia-abacaxi"].unitCost +
+        1.0 * avgCategoryUnitCost(m, "frutas") +
+        1.0 * avgAllToppings(m) +
         m["emb-kit-descartaveis"].unitCost
     },
     {
       productId: "premium-pistache",
       name: "Tentação de Pistache (Copo Trufado 400 ml)",
       categoryLabel: "Linha Premium",
-      salePrice: 25.0,
-      compositionText: "Copo 400 ml + Creme Base + Creme de Pistache (truf.+2 rech.+finalização) + Kit",
+      salePrice: 22.0,
+      compositionText: "Copo 400 ml + Trufado Pistache + 2 Cremes + 1 Fruta + 1 Acomp. + Kit",
       calcCost: (m) =>
         m["emb-copo-premium-400"].unitCost +
-        1.25 * avgCategoryUnitCost(m, "cremes", ["base-leite-shake"]) +
-        2.5 * m["rech-pistache"].unitCost +
+        1.2 * avgCategoryUnitCost(m, "cremes", NON_CREAM_IDS) +
+        2.2 * m["rech-pistache"].unitCost +
+        1.0 * avgCategoryUnitCost(m, "frutas") +
+        1.0 * avgAllToppings(m) +
         m["emb-kit-descartaveis"].unitCost
     }
   ];
@@ -718,21 +751,18 @@ window.BRISA_FINANCE_CATALOG = (function () {
 
     let recipe = menuCostMap[pid];
     if (!recipe) {
+      // Mapeia também pedidos históricos (tradicional, gourmet, garrafa, milkshake 500)
       if (nameLower.includes("ferrero")) recipe = menuCostMap["premium-ferrero"];
       else if (nameLower.includes("maracuj")) recipe = menuCostMap["premium-maracuja"];
       else if (nameLower.includes("leitinho")) recipe = menuCostMap["premium-leitinho"];
       else if (nameLower.includes("abacaxi")) recipe = menuCostMap["premium-abacaxi"];
       else if (nameLower.includes("pistache")) recipe = menuCostMap["premium-pistache"];
-      else if (nameLower.includes("milk") && nameLower.includes("500")) recipe = menuCostMap["milkshake-500"];
       else if (nameLower.includes("milk")) recipe = menuCostMap["milkshake-400"];
       else if (nameLower.includes("garrafa") && nameLower.includes("500")) recipe = menuCostMap["garrafa-500"];
       else if (nameLower.includes("garrafa")) recipe = menuCostMap["garrafa-400"];
-      else if (nameLower.includes("gourmet") && nameLower.includes("500")) recipe = menuCostMap["gour-500"];
-      else if (nameLower.includes("gourmet") && nameLower.includes("300")) recipe = menuCostMap["gour-300"];
-      else if (nameLower.includes("gourmet")) recipe = menuCostMap["gour-200"];
-      else if (nameLower.includes("500")) recipe = menuCostMap["trad-500"];
-      else if (nameLower.includes("300")) recipe = menuCostMap["trad-300"];
-      else if (nameLower.includes("200")) recipe = menuCostMap["trad-200"];
+      else if (nameLower.includes("500") || pid.endsWith("-500")) recipe = menuCostMap["supremo-500"];
+      else if (nameLower.includes("300") || pid.endsWith("-300") || nameLower.includes("400")) recipe = menuCostMap["supremo-300"];
+      else if (nameLower.includes("200") || pid.endsWith("-200")) recipe = menuCostMap["supremo-200"];
     }
 
     if (!recipe) {

@@ -25,7 +25,7 @@ create table if not exists public.supply_expenses (
 
 create index if not exists idx_brisa_expenses_date on public.supply_expenses (expense_date desc, created_at desc);
 
--- 2. Tabela de custos de referência / rendimento dos 42 insumos do cardápio
+-- 2. Tabela de custos de referência / rendimento dos 48 insumos do cardápio
 create table if not exists public.supply_catalog_costs (
   id integer primary key default 1 check (id = 1),
   costs jsonb not null default '{}'::jsonb,
@@ -171,7 +171,7 @@ begin
 end;
 $$;
 
--- RPC 13 (Lojista): Salvar custos e rendimentos personalizados dos 42 insumos
+-- RPC 13 (Lojista): Salvar custos e rendimentos personalizados dos 48 insumos
 create or replace function public.brisa_admin_save_supply_costs(p_pin text, p_costs jsonb)
 returns jsonb
 language plpgsql

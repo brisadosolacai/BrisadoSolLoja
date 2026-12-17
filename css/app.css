@@ -326,6 +326,15 @@ p {
   flex-shrink: 0;
 }
 
+.brand-logo-img {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(104, 50, 146, 0.22);
+}
+
 .brand-wordmark {
   display: flex;
   flex-direction: column;
@@ -404,11 +413,38 @@ p {
   justify-content: center;
 }
 
-/* Ações à direita: Busca, Sacola e Conta Flutuante */
+/* Ações à direita: Baixar App, Busca, Sacola e Conta Flutuante */
 .topbar-actions {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.install-top-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid rgba(104, 50, 146, 0.22);
+  background: var(--purple-soft);
+  color: var(--purple);
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.install-top-btn:hover {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.install-top-btn.hidden {
+  display: none;
 }
 
 .icon-btn {
@@ -815,10 +851,185 @@ p {
   gap: 22px;
 }
 
-.products-grid-3 {
+.products-grid-3,
+.categories-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 22px;
+}
+
+/* Banner Baixar App no Celular (PWA) */
+.pwa-download-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 22px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #faf5ff 0%, #fff0f7 100%);
+  border: 1.5px solid rgba(104, 50, 146, 0.16);
+  box-shadow: 0 12px 30px rgba(104, 50, 146, 0.08);
+}
+
+.pwa-download-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pwa-banner-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  flex-shrink: 0;
+  box-shadow: 0 8px 18px rgba(104, 50, 146, 0.24);
+}
+
+.pwa-download-left strong {
+  display: block;
+  font-size: 1.02rem;
+  color: var(--purple);
+  margin-bottom: 3px;
+}
+
+.pwa-download-left p {
+  font-size: 0.88rem;
+  color: var(--text-body);
+  line-height: 1.4;
+}
+
+.install-guide-box {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px;
+  font-size: 0.9rem;
+  color: var(--text-body);
+  line-height: 1.5;
+}
+
+.install-guide-box > strong {
+  display: block;
+  color: var(--purple);
+  font-size: 0.96rem;
+  margin-bottom: 10px;
+}
+
+.install-steps-ol {
+  margin: 0 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.install-steps-ol li {
+  line-height: 1.48;
+}
+
+/* Tabela Resumo Geral dos Produtos e Valores */
+.price-summary-card {
+  max-width: 760px;
+  margin: 0 auto;
+  background: #ffffff;
+  border-radius: 24px;
+  border: 1px solid rgba(104, 50, 146, 0.12);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.price-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.price-summary-row:last-child {
+  border-bottom: none;
+}
+
+.price-summary-row:hover {
+  background: #fcf9ff;
+}
+
+.ps-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ps-left strong {
+  font-size: 1.04rem;
+  color: var(--text-dark);
+}
+
+.ps-size {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--purple-soft);
+  color: var(--purple);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.ps-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.ps-right strong {
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--pink);
+}
+
+.ps-go {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  background: var(--purple);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.price-summary-row:hover .ps-go {
+  background: var(--pink);
+}
+
+/* Caixa Chave Pix no Checkout */
+.pix-copy-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #faf5ff 0%, #fff7eb 100%);
+  border: 1.5px dashed rgba(104, 50, 146, 0.38);
+}
+
+.pix-copy-box small {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.pix-copy-box strong {
+  display: block;
+  font-size: 0.98rem;
+  color: var(--purple);
+  font-weight: 800;
 }
 
 .product-card {
@@ -3601,6 +3812,63 @@ p {
   border-color: rgba(104, 50, 146, 0.25);
 }
 
+.alert-setting-box.telegram-box {
+  background: linear-gradient(160deg, #eff8ff 0%, #f6f0ff 100%);
+  border: 1.5px solid rgba(2, 132, 199, 0.3);
+}
+
+.tg-config-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.tg-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tg-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ntfy-fix-checklist {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  color: var(--text-body);
+  line-height: 1.48;
+}
+
+.ntfy-fix-checklist strong {
+  color: var(--purple);
+}
+
+.ntfy-fix-checklist ul {
+  margin: 8px 0 0 18px;
+}
+
+.ntfy-fix-checklist li {
+  margin-bottom: 6px;
+}
+
+.ntfy-fix-checklist code,
+.ntfy-steps-list code {
+  background: var(--purple-soft);
+  color: var(--purple);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
 .alert-box-head {
   margin-bottom: 12px;
 }
@@ -3852,6 +4120,17 @@ p {
 /* ==========================================================================
    Responsividade (Tablet & Mobile App)
    ========================================================================== */
+@media (max-width: 1180px) {
+  .install-top-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+  .install-top-btn span {
+    display: none;
+  }
+}
+
 @media (max-width: 1120px) {
   .products-grid-5 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3859,6 +4138,9 @@ p {
   .products-grid-4,
   .categories-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .categories-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .cart-page-grid,
   .account-layout {
@@ -3931,27 +4213,34 @@ p {
     gap: 7px;
     min-width: 0;
   }
-  .brand-logo svg {
-    width: 30px;
-    height: 30px;
+  .brand-logo svg,
+  .brand-logo-img {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
   }
   .brand-title {
-    font-size: 1.38rem;
+    font-size: 1.28rem;
   }
   .brand-sub {
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 140px;
+    max-width: 132px;
   }
   .topbar-actions {
-    gap: 6px;
+    gap: 5px;
     flex-shrink: 0;
   }
+  .install-top-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
   .icon-btn {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
   }
   .account-pill-btn {
     padding: 6px 11px 6px 6px;
@@ -4023,9 +4312,46 @@ p {
     bottom: 8px;
   }
   /* Grids padronizados ao ritmo visual do Desktop */
-  .categories-grid {
+  .pwa-download-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+    gap: 12px;
+  }
+  .pwa-banner-icon {
+    width: 48px;
+    height: 48px;
+  }
+  .pwa-download-banner .btn {
+    width: 100%;
+  }
+  .price-summary-row {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+  .ps-left strong {
+    font-size: 0.96rem;
+  }
+  .ps-right {
+    gap: 8px;
+  }
+  .ps-right strong {
+    font-size: 1.04rem;
+  }
+  .ps-go {
+    padding: 5px 10px;
+    font-size: 0.76rem;
+  }
+  .categories-grid,
+  .categories-grid-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
+  }
+  .categories-grid-3 .cat-featured {
+    grid-column: 1 / -1;
+  }
+  .categories-grid-3 .cat-featured img {
+    aspect-ratio: 16 / 9;
   }
   .category-card {
     aspect-ratio: auto;
