@@ -30,6 +30,7 @@
       cremes: ["Açaí"],
       frutas: [],
       acomp: [],
+      extraRecheios: [],
       qty: 1
     },
     cartMode: "delivery",
@@ -1232,16 +1233,17 @@
     const extraCreamsCount = Math.max(0, p.cremes.length - 2);
     const extraFruitsCount = Math.max(0, p.frutas.length - 1);
     const extraAcompCount = Math.max(0, p.acomp.length - 1);
-    const totalExtras = extraCreamsCount + extraFruitsCount + extraAcompCount;
+    const extraRecheiosCount = p.extraRecheios.length;
+    const totalExtras = extraCreamsCount + extraFruitsCount + extraAcompCount + extraRecheiosCount;
     const unitPrice = cup.price + totalExtras * D.STORE.extraPrice;
 
-    const premChipHtml = (list, group, limitNum) =>
+    const premChipHtml = (list, group, limitNum, alwaysShowExtraTag) =>
       list
         .map((val) => {
           const idx = p[group].indexOf(val);
           const sel = idx !== -1;
           const isEx = sel && idx >= limitNum;
-          return `<button type="button" class="ing-chip ${sel ? "selected" : ""} ${isEx ? "is-extra" : ""}" data-pg="${group}" data-pi="${S.escapeHtml(val)}"><span>${S.escapeHtml(val)}</span>${isEx ? `<span class="chip-tag">+ R$ 2</span>` : ""}</button>`;
+          return `<button type="button" class="ing-chip ${sel ? "selected" : ""} ${isEx ? "is-extra" : ""}" data-pg="${group}" data-pi="${S.escapeHtml(val)}"><span>${S.escapeHtml(val)}</span>${isEx || alwaysShowExtraTag ? `<span class="chip-tag">+ R$ 2</span>` : ""}</button>`;
         })
         .join("");
 
@@ -1311,6 +1313,14 @@
                   <div class="chips-wrap">${premChipHtml(D.TOPPINGS, "acomp", 1)}</div>
                 </div>
 
+                <div class="config-block">
+                  <div class="config-block-head">
+                    <h3>5. Acréscimo de Recheios ou Caldas (opcional)</h3>
+                    <span class="limit-badge ${p.extraRecheios.length > 0 ? "over" : ""}">${p.extraRecheios.length > 0 ? `+${p.extraRecheios.length} extra(s) • + ${S.money(p.extraRecheios.length * D.STORE.extraPrice)}` : "+ R$ 2,00 cada"}</span>
+                  </div>
+                  <div class="chips-wrap">${premChipHtml(D.FILLINGS_AND_SYRUPS, "extraRecheios", 0, true)}</div>
+                </div>
+
                 <div class="add-bar">
                   <div class="qty-pill">
                     <button type="button" id="pQtyMinus">−</button>
@@ -1355,6 +1365,13 @@
           renderPremiumView();
           return;
         }
+        if (grp === "extraRecheios") {
+          openExtraModal(`Adicionar acréscimo de "${val}" no Copo Trufado por + R$ 2,00?`, () => {
+            p.extraRecheios.push(val);
+            renderPremiumView();
+          });
+          return;
+        }
         const limit = grp === "cremes" ? 2 : 1;
         if (p[grp].length >= limit) {
           const label = grp === "cremes" ? "cremes" : grp === "frutas" ? "fruta" : "acompanhamento";
@@ -1385,6 +1402,7 @@
       const details = [`Trufado: ${cup.trufadoLabel || cup.name}`, `Cremes: ${p.cremes.join(", ")}`];
       if (p.frutas.length) details.push(`Fruta: ${p.frutas.join(", ")}`);
       if (p.acomp.length) details.push(`Acompanhamento: ${p.acomp.join(", ")}`);
+      if (p.extraRecheios.length) details.push(`Acréscimo de Recheios: ${p.extraRecheios.join(", ")}`);
       if (totalExtras > 0) details.push(`Acréscimos (${totalExtras}x R$ 2,00): + ${S.money(totalExtras * D.STORE.extraPrice)}`);
       S.addToCart({
         productId: cup.id,
@@ -1716,6 +1734,33 @@
       .filter((o) => o.status !== "cancelado")
       .reduce((acc, o) => acc + Number(o.subtotal || 0), 0);
 
+    const STEP_ORDER = ["enviado", "preparando", "saiu", "concluido"];
+    function renderOrderTracker(order) {
+      if (order.status === "cancelado") return "";
+      const curIdx = Math.max(0, STEP_ORDER.indexOf(order.status));
+      const labels = [
+        { k: "enviado", text: "Recebido" },
+        { k: "preparando", text: "Em Preparo" },
+        { k: "saiu", text: order.mode === "retirada" ? "Pronto p/ Retirada" : "Saiu p/ Entrega" },
+        { k: "concluido", text: "Concluído" }
+      ];
+      return `
+        <div class="order-progress-track" aria-label="Andamento do pedido em tempo real">
+          ${labels
+            .map((st, idx) => {
+              const cls = idx < curIdx ? "done" : idx === curIdx ? "current" : "";
+              return `
+                <div class="op-step ${cls}">
+                  <span class="op-dot">${idx < curIdx ? "✓" : idx + 1}</span>
+                  <span class="op-label">${st.text}</span>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+    }
+
     mainEl.innerHTML = `
       <div class="app-view">
         <section class="sub-banner">
@@ -1739,7 +1784,11 @@
                 <button type="button" class="filter-pill ${ui.ordersFilter === "enviado" ? "active" : ""}" data-of="enviado">Em andamento (${allOrders.filter((o) => isActiveStatus(o.status)).length})</button>
                 <button type="button" class="filter-pill ${ui.ordersFilter === "concluido" ? "active" : ""}" data-of="concluido">Concluídos (${allOrders.filter((o) => o.status === "concluido").length})</button>
               </div>
-              <a href="#montar" class="btn btn-pink btn-sm">+ Novo Pedido</a>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="live-sync-pill" title="O status é sincronizado automaticamente em tempo real com o Painel do Lojista"><span class="live-dot"></span> Tempo real</span>
+                <button type="button" class="btn btn-soft btn-sm" id="ordersRefreshNowBtn">↻ Atualizar</button>
+                <a href="#montar" class="btn btn-pink btn-sm">+ Novo Pedido</a>
+              </div>
             </div>
 
             ${
@@ -1766,6 +1815,8 @@
                         ${(STATUS_MAP[order.status] || STATUS_MAP.enviado).label}
                       </span>
                     </div>
+
+                    ${renderOrderTracker(order)}
 
                     <div class="order-items-preview">
                       ${order.items
@@ -1815,6 +1866,16 @@
         </section>
       </div>
     `;
+
+    document.getElementById("ordersRefreshNowBtn")?.addEventListener("click", async () => {
+      const res = await S.refreshOrdersSilent();
+      if (res && res.changed) {
+        renderOrdersView();
+        showToast("Status dos pedidos atualizado!");
+      } else {
+        showToast("Tudo já está atualizado!");
+      }
+    });
 
     mainEl.querySelectorAll("[data-of]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2102,10 +2163,8 @@
         break;
       case "pedidos":
         renderOrdersView();
-        if (S.isApiEnabled() && S.getCurrentAccount()) {
-          S.initSession().then(() => {
-            if (parseRoute().view === "pedidos") renderOrdersView();
-          });
+        if (S.getCurrentAccount()) {
+          S.refreshOrdersSilent();
         }
         break;
       case "conta":
@@ -2113,6 +2172,45 @@
         break;
       default:
         renderHomeView();
+    }
+    scheduleCustomerLiveSync();
+  }
+
+  // ---- Sincronização em tempo real do status dos pedidos do cliente ----
+  let customerSyncTimer = null;
+  const CUSTOMER_STATUS_LABELS = {
+    enviado: "Recebido pela loja",
+    preparando: "🥣 Em Preparo",
+    saiu: "🛵 Pronto / Saiu p/ Entrega",
+    concluido: "✓ Concluído",
+    cancelado: "✕ Cancelado"
+  };
+
+  function hasActiveCustomerOrder() {
+    return S.getOrders().some((o) => o.status === "enviado" || o.status === "preparando" || o.status === "saiu");
+  }
+
+  function scheduleCustomerLiveSync() {
+    clearInterval(customerSyncTimer);
+    if (!S.getCurrentAccount()) return;
+    const { view } = parseRoute();
+    // 2,5s quando o cliente está em Meus Pedidos ou tem pedido em andamento; 12s nas demais telas
+    const intervalMs = view === "pedidos" || hasActiveCustomerOrder() ? 2500 : 12000;
+    customerSyncTimer = setInterval(() => {
+      if (!document.hidden && S.getCurrentAccount()) {
+        S.refreshOrdersSilent();
+      }
+    }, intervalMs);
+  }
+
+  function refreshActiveOrderViewPreservingScroll() {
+    const { view } = parseRoute();
+    const activeTag = document.activeElement?.tagName;
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) return;
+    if (view === "conta" || view === "inicio") {
+      const y = window.scrollY;
+      renderCurrentRoute();
+      window.scrollTo(0, y);
     }
   }
 
@@ -2123,8 +2221,47 @@
 
     window.addEventListener("hashchange", renderCurrentRoute);
     window.addEventListener("brisa:cart-changed", syncChrome);
-    window.addEventListener("brisa:auth-changed", syncChrome);
-    window.addEventListener("brisa:orders-changed", syncChrome);
+    window.addEventListener("brisa:auth-changed", () => {
+      syncChrome();
+      scheduleCustomerLiveSync();
+    });
+    window.addEventListener("brisa:orders-changed", () => {
+      syncChrome();
+      scheduleCustomerLiveSync();
+      if (parseRoute().view === "pedidos") {
+        const y = window.scrollY;
+        renderOrdersView();
+        window.scrollTo(0, y);
+      }
+    });
+    window.addEventListener("brisa:order-status-changed", (e) => {
+      const changes = (e.detail && e.detail.changes) || [];
+      if (changes.length > 0) {
+        const last = changes[0];
+        const stText = CUSTOMER_STATUS_LABELS[last.nextStatus] || last.nextStatus;
+        showToast(`Pedido #${last.order.id}: ${stText}!`);
+        try {
+          if (navigator.vibrate) navigator.vibrate(120);
+        } catch {}
+      }
+      refreshActiveOrderViewPreservingScroll();
+    });
+
+    // Atualização instantânea entre abas/dispositivo (BroadcastChannel / storage) e ao voltar para a tela
+    S.onOrderSyncSignal(() => {
+      if (S.getCurrentAccount()) S.refreshOrdersSilent();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && S.getCurrentAccount()) {
+        S.refreshOrdersSilent();
+      }
+    });
+    window.addEventListener("focus", () => {
+      if (S.getCurrentAccount()) S.refreshOrdersSilent();
+    });
+    window.addEventListener("online", () => {
+      if (S.getCurrentAccount()) S.refreshOrdersSilent();
+    });
 
     // PWA Install Events (Android Chrome / Edge / Safari iPhone)
     window.addEventListener("beforeinstallprompt", (e) => {

@@ -25,6 +25,8 @@
 
   let toastTimer = null;
   let pollTimer = null;
+  let isPollingOrders = false;
+  let lastAdminSyncSig = "";
   let pendingDeleteId = null;
   let pendingDeleteExpenseId = null;
   let knownOrderIds = new Set();
@@ -437,7 +439,7 @@
       state.accounts = Array.isArray(data.accounts) ? data.accounts : [];
       sessionStorage.setItem(SESSION_PIN_KEY, pin);
     } else if (mode === "local-server") {
-      const res = await fetch(`/api/admin/overview?pin=${encodeURIComponent(pin)}`);
+      const res = await fetch(`/api/admin/overview?pin=${encodeURIComponent(pin)}`, { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "PIN incorreto.");
@@ -460,6 +462,7 @@
     }
 
     await loadFinanceData(pin);
+    lastAdminSyncSig = computeAdminSyncSig(state.orders, state.accounts);
     detectIncomingOrders(state.orders);
 
     if (alertsBtn) {
@@ -479,6 +482,17 @@
 
   async function setOrderStatus(orderId, newStatus) {
     const mode = S.getBackendMode();
+    const item = state.orders.find((o) => o.id === orderId);
+    const prevStatus = item ? item.status : null;
+    const prevUpdatedAt = item ? item.updatedAt : null;
+
+    // Atualização otimista imediata na tela do lojista (0 ms de atraso percebido)
+    if (item) {
+      item.status = newStatus;
+      item.updatedAt = new Date().toISOString();
+      lastAdminSyncSig = computeAdminSyncSig(state.orders, state.accounts);
+      renderDashboard();
+    }
 
     if (mode === "supabase") {
       try {
@@ -488,10 +502,22 @@
           p_status: newStatus
         });
         if (!res || !res.ok) {
+          if (item && prevStatus) {
+            item.status = prevStatus;
+            item.updatedAt = prevUpdatedAt;
+            lastAdminSyncSig = computeAdminSyncSig(state.orders, state.accounts);
+            renderDashboard();
+          }
           showToast(res?.error || "Erro ao atualizar status na nuvem.");
           return;
         }
       } catch (err) {
+        if (item && prevStatus) {
+          item.status = prevStatus;
+          item.updatedAt = prevUpdatedAt;
+          lastAdminSyncSig = computeAdminSyncSig(state.orders, state.accounts);
+          renderDashboard();
+        }
         showToast(err.message || "Erro ao atualizar status.");
         return;
       }
@@ -502,6 +528,12 @@
         body: JSON.stringify({ status: newStatus })
       });
       if (!res.ok) {
+        if (item && prevStatus) {
+          item.status = prevStatus;
+          item.updatedAt = prevUpdatedAt;
+          lastAdminSyncSig = computeAdminSyncSig(state.orders, state.accounts);
+          renderDashboard();
+        }
         showToast("Erro ao atualizar status.");
         return;
       }
@@ -515,11 +547,9 @@
       }
     }
 
-    const item = state.orders.find((o) => o.id === orderId);
-    if (item) item.status = newStatus;
+    S.broadcastOrderSync({ type: "order-status", orderId, status: newStatus });
     const stObj = STATUS_LIST.find((s) => s.id === newStatus);
     showToast(`Pedido #${orderId} → ${stObj ? stObj.label : newStatus}`);
-    renderDashboard();
   }
 
   async function deleteOrder(orderId) {
@@ -552,6 +582,8 @@
     }
 
     state.orders = state.orders.filter((o) => o.id !== orderId);
+    lastAdminSyncSig = computeAdminSyncSig(state.orders, state.accounts);
+    S.broadcastOrderSync({ type: "order-deleted", orderId });
     showToast(`Pedido #${orderId} excluído.`);
     renderDashboard();
   }
@@ -1281,8 +1313,16 @@
     document.getElementById("sendTestPushDelayBtn")?.addEventListener("click", () => runNtfyTest("10s"));
   }
 
+  function computeAdminSyncSig(orders, accounts) {
+    const ordSig = (Array.isArray(orders) ? orders : [])
+      .map((o) => `${o.id}:${o.status}:${o.updatedAt || ""}`)
+      .join("|");
+    return `${ordSig}#acc:${Array.isArray(accounts) ? accounts.length : 0}`;
+  }
+
   async function pollOrdersQuietly() {
-    if (!state.unlocked) return;
+    if (!state.unlocked || isPollingOrders) return;
+    isPollingOrders = true;
     const mode = S.getBackendMode();
     let nextOrders = null;
     let nextAccounts = null;
@@ -1295,7 +1335,7 @@
           nextAccounts = Array.isArray(data.accounts) ? data.accounts : [];
         }
       } else if (mode === "local-server") {
-        const res = await fetch(`/api/admin/overview?pin=${encodeURIComponent(state.pin)}`);
+        const res = await fetch(`/api/admin/overview?pin=${encodeURIComponent(state.pin)}`, { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
           nextOrders = Array.isArray(data.orders) ? data.orders : [];
@@ -1307,18 +1347,40 @@
         nextAccounts = Object.values(db.accounts);
       }
     } catch {
+      isPollingOrders = false;
       return;
     }
 
+    isPollingOrders = false;
     if (!nextOrders) return;
+
+    const nextSig = computeAdminSyncSig(nextOrders, nextAccounts || state.accounts);
+    if (nextSig === lastAdminSyncSig) return;
+
+    // Detecta se algum pedido teve status alterado externamente (ex: cliente clicou "Marcar Recebido")
+    const prevById = {};
+    state.orders.forEach((o) => {
+      prevById[o.id] = o.status;
+    });
+    const externalStatusUpdates = nextOrders.filter((o) => prevById[o.id] && prevById[o.id] !== o.status);
+
     state.orders = nextOrders;
     state.accounts = nextAccounts || state.accounts;
+    lastAdminSyncSig = nextSig;
     detectIncomingOrders(state.orders);
 
-    // Atualiza a tela apenas se o lojista estiver em Pedidos e não estiver digitando em nenhum campo
+    if (externalStatusUpdates.length > 0) {
+      const ch = externalStatusUpdates[0];
+      const stObj = STATUS_LIST.find((s) => s.id === ch.status);
+      showToast(`Pedido #${ch.id} atualizado → ${stObj ? stObj.label : ch.status}`);
+    }
+
+    // Re-renderiza preservando o scroll somente quando houve mudança real (zero piscadas!)
     const activeTag = document.activeElement?.tagName;
-    if (state.tab === "pedidos" && !["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) {
+    if ((state.tab === "pedidos" || state.tab === "clientes") && !["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) {
+      const y = window.scrollY;
       renderDashboard();
+      window.scrollTo(0, y);
     }
   }
 
@@ -1326,8 +1388,10 @@
     clearInterval(pollTimer);
     if (!state.autoRefresh || !state.unlocked) return;
     pollTimer = setInterval(() => {
-      pollOrdersQuietly();
-    }, 8000);
+      if (!document.hidden) {
+        pollOrdersQuietly();
+      }
+    }, 2500);
   }
 
   // =========================================================================
@@ -1927,7 +1991,7 @@
                     ? `
                   <label class="check-row" style="font-weight:600;">
                     <input type="checkbox" id="autoRefreshToggle" ${state.autoRefresh ? "checked" : ""}>
-                    <span>Monitorar a cada 8s</span>
+                    <span>Tempo real (2,5s)</span>
                   </label>
                   <button type="button" class="btn btn-soft btn-sm" id="exportCsvBtn">↓ Exportar Pedidos CSV</button>
                 `
@@ -3532,6 +3596,20 @@
       }
     });
   }
+
+  // Sincronização imediata ao voltar para a tela ou receber sinal de outra aba (BroadcastChannel / storage)
+  S.onOrderSyncSignal(() => {
+    if (state.unlocked) pollOrdersQuietly();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && state.unlocked) pollOrdersQuietly();
+  });
+  window.addEventListener("focus", () => {
+    if (state.unlocked) pollOrdersQuietly();
+  });
+  window.addEventListener("online", () => {
+    if (state.unlocked) pollOrdersQuietly();
+  });
 
   // Boot
   updateSyncBadge();

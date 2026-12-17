@@ -1,4 +1,4 @@
-const CACHE_NAME = "brisa-do-sol-app-v21";
+const CACHE_NAME = "brisa-do-sol-app-v22";
 const STATIC_ASSETS = [
   "./",
   "./index.html",

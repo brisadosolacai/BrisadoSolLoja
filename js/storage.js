@@ -10,6 +10,46 @@ window.BRISA_STORAGE = (function () {
   const SESSION_KEY = "brisa_app_session_phone_v1";
   const CART_KEY = "brisa_app_cart_v1";
   const GUEST_FAV_KEY = "brisa_app_guest_fav_v1";
+  const SYNC_CHANNEL_NAME = "brisa_live_sync_v1";
+  const SYNC_PING_KEY = "brisa_live_sync_ping_v1";
+  let syncChannel = null;
+  let isRefreshingOrders = false;
+
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      syncChannel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    }
+  } catch {}
+
+  function broadcastOrderSync(payload) {
+    const msg = { ...(payload || {}), ts: Date.now(), nonce: Math.random().toString(36).slice(2, 7) };
+    try {
+      if (syncChannel) syncChannel.postMessage(msg);
+    } catch {}
+    try {
+      localStorage.setItem(SYNC_PING_KEY, JSON.stringify(msg));
+    } catch {}
+  }
+
+  function onOrderSyncSignal(handler) {
+    if (typeof handler !== "function") return () => {};
+    const onBc = (e) => {
+      if (e && e.data) handler(e.data);
+    };
+    const onStorage = (e) => {
+      if (e.key === SYNC_PING_KEY && e.newValue) {
+        try {
+          handler(JSON.parse(e.newValue));
+        } catch {}
+      }
+    };
+    if (syncChannel) syncChannel.addEventListener("message", onBc);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      if (syncChannel) syncChannel.removeEventListener("message", onBc);
+      window.removeEventListener("storage", onStorage);
+    };
+  }
 
   function getCloudConfig() {
     const cfg = window.BRISA_CLOUD_CONFIG || {};
@@ -45,6 +85,7 @@ window.BRISA_STORAGE = (function () {
 
     const res = await fetch(`${cfg.url}/rest/v1/rpc/${encodeURIComponent(fnName)}`, {
       method: "POST",
+      cache: "no-store",
       headers,
       body: JSON.stringify(params)
     });
@@ -161,8 +202,84 @@ window.BRISA_STORAGE = (function () {
     writeLocalDb(db);
   }
 
-  function notify(eventName) {
-    window.dispatchEvent(new CustomEvent(eventName));
+  function notify(eventName, detail) {
+    window.dispatchEvent(new CustomEvent(eventName, detail !== undefined ? { detail } : undefined));
+  }
+
+  function computeOrdersSignature(list) {
+    return (Array.isArray(list) ? list : [])
+      .map((o) => `${o.id}:${o.status}:${o.updatedAt || ""}`)
+      .join("|");
+  }
+
+  // Atualização silenciosa e rápida dos pedidos do cliente logado (detecta mudanças de status)
+  async function refreshOrdersSilent() {
+    if (isRefreshingOrders) return { changed: false, statusChanges: [], orders: state.orders };
+    const phone = normalizePhone(state.currentAccount?.phone || localStorage.getItem(SESSION_KEY));
+    if (!phone || phone.length < 10) {
+      return { changed: false, statusChanges: [], orders: state.orders };
+    }
+
+    isRefreshingOrders = true;
+    try {
+      const mode = getBackendMode();
+      let nextAccount = state.currentAccount;
+      let nextOrders = null;
+
+      if (mode === "supabase") {
+        const data = await callCloudRpc("brisa_get_account", { p_phone: phone });
+        if (data && data.found && data.account) {
+          nextAccount = data.account;
+          nextOrders = Array.isArray(data.orders) ? data.orders : [];
+        }
+      } else if (mode === "local-server") {
+        const res = await fetch(`/api/accounts/${encodeURIComponent(phone)}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          nextAccount = data.account || nextAccount;
+          nextOrders = Array.isArray(data.orders) ? data.orders : [];
+        }
+      } else {
+        const db = readLocalDb();
+        if (db.accounts[phone]) {
+          nextAccount = db.accounts[phone];
+          nextOrders = db.orders.filter((o) => o.phone === phone);
+        }
+      }
+
+      if (!nextOrders) return { changed: false, statusChanges: [], orders: state.orders };
+
+      const prevSig = computeOrdersSignature(state.orders);
+      const nextSig = computeOrdersSignature(nextOrders);
+      if (prevSig === nextSig) {
+        return { changed: false, statusChanges: [], orders: state.orders };
+      }
+
+      const prevById = {};
+      state.orders.forEach((o) => {
+        prevById[o.id] = o.status;
+      });
+      const statusChanges = [];
+      nextOrders.forEach((o) => {
+        const prevSt = prevById[o.id];
+        if (prevSt && prevSt !== o.status) {
+          statusChanges.push({ order: o, prevStatus: prevSt, nextStatus: o.status });
+        }
+      });
+
+      state.currentAccount = nextAccount;
+      state.orders = nextOrders;
+      if (nextAccount) cacheAccountLocally(nextAccount, nextOrders);
+      notify("brisa:orders-changed");
+      if (statusChanges.length > 0) {
+        notify("brisa:order-status-changed", { changes: statusChanges });
+      }
+      return { changed: true, statusChanges, orders: state.orders };
+    } catch {
+      return { changed: false, statusChanges: [], orders: state.orders };
+    } finally {
+      isRefreshingOrders = false;
+    }
   }
 
   // ---- Session bootstrap ----
@@ -189,7 +306,7 @@ window.BRISA_STORAGE = (function () {
       } catch {}
     } else if (mode === "local-server") {
       try {
-        const res = await fetch(`/api/accounts/${encodeURIComponent(savedPhone)}`);
+        const res = await fetch(`/api/accounts/${encodeURIComponent(savedPhone)}`, { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
           state.currentAccount = data.account;
@@ -405,6 +522,7 @@ window.BRISA_STORAGE = (function () {
       clearCart(true);
       notify("brisa:auth-changed");
       notify("brisa:orders-changed");
+      broadcastOrderSync({ type: "order-created", orderId: data.order?.id, phone: cleanPhone });
       if (window.BRISA_ALERTS && data.order) {
         window.BRISA_ALERTS.sendRemotePushAlert(data.order).catch(() => {});
       }
@@ -440,6 +558,7 @@ window.BRISA_STORAGE = (function () {
       clearCart(true);
       notify("brisa:auth-changed");
       notify("brisa:orders-changed");
+      broadcastOrderSync({ type: "order-created", orderId: data.order?.id, phone: cleanPhone });
       if (window.BRISA_ALERTS && data.order) {
         window.BRISA_ALERTS.sendRemotePushAlert(data.order).catch(() => {});
       }
@@ -488,6 +607,7 @@ window.BRISA_STORAGE = (function () {
     clearCart(true);
     notify("brisa:auth-changed");
     notify("brisa:orders-changed");
+    broadcastOrderSync({ type: "order-created", orderId: order.id, phone: cleanPhone });
     if (window.BRISA_ALERTS) {
       window.BRISA_ALERTS.sendRemotePushAlert(order).catch(() => {});
     }
@@ -505,9 +625,13 @@ window.BRISA_STORAGE = (function () {
         });
         if (res && res.ok) {
           const idx = state.orders.findIndex((o) => o.id === orderId);
-          if (idx !== -1) state.orders[idx].status = "concluido";
+          if (idx !== -1) {
+            state.orders[idx].status = "concluido";
+            state.orders[idx].updatedAt = new Date().toISOString();
+          }
           cacheAccountLocally(state.currentAccount, state.orders);
           notify("brisa:orders-changed");
+          broadcastOrderSync({ type: "order-status", orderId, status: "concluido" });
           return;
         }
       } catch {}
@@ -520,9 +644,13 @@ window.BRISA_STORAGE = (function () {
         });
         if (res.ok) {
           const idx = state.orders.findIndex((o) => o.id === orderId);
-          if (idx !== -1) state.orders[idx].status = status;
+          if (idx !== -1) {
+            state.orders[idx].status = status;
+            state.orders[idx].updatedAt = new Date().toISOString();
+          }
           if (state.currentAccount) cacheAccountLocally(state.currentAccount, state.orders);
           notify("brisa:orders-changed");
+          broadcastOrderSync({ type: "order-status", orderId, status });
           return;
         }
       } catch {}
@@ -532,11 +660,16 @@ window.BRISA_STORAGE = (function () {
     const target = db.orders.find((o) => o.id === orderId);
     if (target) {
       target.status = status;
+      target.updatedAt = new Date().toISOString();
       writeLocalDb(db);
     }
     const localTarget = state.orders.find((o) => o.id === orderId);
-    if (localTarget) localTarget.status = status;
+    if (localTarget) {
+      localTarget.status = status;
+      localTarget.updatedAt = new Date().toISOString();
+    }
     notify("brisa:orders-changed");
+    broadcastOrderSync({ type: "order-status", orderId, status });
   }
 
   function reorderItems(orderId) {
@@ -747,6 +880,9 @@ window.BRISA_STORAGE = (function () {
     formatDateShort,
     getBackendMode,
     callCloudRpc,
+    broadcastOrderSync,
+    onOrderSyncSignal,
+    refreshOrdersSilent,
     initSession,
     registerOrUpdateAccount,
     loginByPhone,
