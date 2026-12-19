@@ -688,31 +688,82 @@ grant execute on function public.brisa_admin_delete_expense(text, text) to anon,
 grant execute on function public.brisa_admin_save_supply_costs(text, jsonb) to anon, authenticated;
 
 -- ============================================================================
--- Brisa do Sol Açaí — Alertas Instantâneos no Celular (Telegram Bot + ntfy)
+-- Brisa do Sol Açaí — Alertas Instantâneos no Celular (ntfy + Telegram Bot)
 -- Disparo 100% SERVER-SIDE direto do banco de dados Supabase via pg_net!
 --
--- Benefícios:
---   1. Funciona com a TELA BLOQUEADA e navegador fechado (Android & iPhone)
---   2. Suporta Bot do Telegram (toque alto / sirene exclusiva, nunca bloqueado por bateria)
---   3. Também dispara ntfy com Prioridade 5 (Urgente) direto do servidor Supabase
---   4. Token do Bot fica 100% SECRETO no banco (RLS ativado — nunca vai para o GitHub!)
+-- Correções incluídas nesta versão:
+--   1. Ativação segura da extensão pg_net (sem erro de schema / non-relocatable)
+--   2. Canal ntfy pré-preenchido automaticamente ('brisadosol-pedidos-8k4m9p2x')
+--   3. Teste com atraso de 10s sem timeout no Supabase (delay nativo no ntfy e
+--      statement_timeout estendido no Telegram)
+--   4. Diagnóstico completo de erros (SQLERRM + logs de net._http_response)
+--   5. 100% seguro rodar mais de uma vez (não apaga pedidos nem clientes)
 --
 -- Como aplicar:
---   Cole todo este arquivo no "SQL Editor" do Supabase e clique em "Run".
---   É 100% seguro rodar mais de uma vez (não apaga pedidos nem clientes).
+--   Cole TODO este arquivo no "SQL Editor" do Supabase e clique em "Run".
 -- ============================================================================
 
--- 1. Habilitar extensão HTTP assíncrona do Supabase
-create extension if not exists pg_net with schema extensions;
+-- 1. Habilitar extensão HTTP assíncrona do Supabase sem erro de schema
+do $$
+begin
+  if not exists (select 1 from pg_extension where extname = 'pg_net') then
+    begin
+      create extension pg_net with schema extensions;
+    exception when others then
+      create extension if not exists pg_net;
+    end;
+  end if;
+end;
+$$;
 
 -- 2. Adicionar colunas seguras de configuração de alertas em store_settings (RLS já ativo!)
 alter table public.store_settings
   add column if not exists telegram_bot_token text not null default '',
   add column if not exists telegram_chat_id text not null default '',
-  add column if not exists ntfy_topic text not null default '',
+  add column if not exists ntfy_topic text not null default 'brisadosol-pedidos-8k4m9p2x',
   add column if not exists panel_url text not null default '';
 
--- 3. Helper para formatar moeda BRL (R$ 12,34)
+-- Garante que a linha id = 1 exista e tenha o canal ntfy preenchido caso esteja vazio
+insert into public.store_settings (id, admin_pin, ntfy_topic)
+values (1, '1234', 'brisadosol-pedidos-8k4m9p2x')
+on conflict (id) do update
+set ntfy_topic = case
+  when btrim(coalesce(public.store_settings.ntfy_topic, '')) = ''
+  then 'brisadosol-pedidos-8k4m9p2x'
+  else public.store_settings.ntfy_topic
+end;
+
+-- 3. Remove versões antigas das funções/trigger de alerta para evitar ERROR 42P13
+--    (mudança de nome/quantidade de parâmetros, ex.: p_token -> p_pin). Não apaga nenhuma tabela nem dado!
+drop trigger if exists trg_brisa_order_push_alert on public.orders;
+
+do $$
+declare
+  r record;
+begin
+  for r in
+    select p.oid::regprocedure as sig
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname in (
+        '_brisa_fmt_brl',
+        '_brisa_tg_escape',
+        '_brisa_clean_ntfy_topic',
+        '_brisa_send_push_payload',
+        '_brisa_trg_notify_new_order',
+        'brisa_admin_get_alert_config',
+        'brisa_admin_save_alert_config',
+        'brisa_admin_test_alert',
+        'brisa_admin_check_alert_logs'
+      )
+  loop
+    execute 'drop function if exists ' || r.sig || ' cascade';
+  end loop;
+end;
+$$;
+
+-- 4. Helper para formatar moeda BRL (R$ 12,34)
 create or replace function public._brisa_fmt_brl(val numeric)
 returns text
 language sql
@@ -730,7 +781,27 @@ as $$
   select replace(replace(replace(coalesce(str, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;');
 $$;
 
--- 5. Função interna: envia push no Telegram Bot e/ou ntfy direto do servidor Supabase
+-- 5. Helper para sanitizar o nome do canal ntfy (aceita tópico puro ou URL completa)
+create or replace function public._brisa_clean_ntfy_topic(raw_topic text)
+returns text
+language sql
+immutable
+as $$
+  select left(
+    regexp_replace(
+      regexp_replace(btrim(coalesce(raw_topic, '')), '^https?://ntfy\.sh/', '', 'i'),
+      '[^a-zA-Z0-9_-]',
+      '',
+      'g'
+    ),
+    64
+  );
+$$;
+
+-- Remove assinatura legada (11 parâmetros) para evitar sobrecarga ambígua no PostgreSQL
+drop function if exists public._brisa_send_push_payload(text, text, text, text, text, text, text, text, jsonb, numeric, text);
+
+-- 6. Função interna: envia push no Telegram Bot e/ou ntfy direto do servidor Supabase
 create or replace function public._brisa_send_push_payload(
   p_order_id text,
   p_customer_name text,
@@ -742,7 +813,8 @@ create or replace function public._brisa_send_push_payload(
   p_change_for text,
   p_items jsonb,
   p_subtotal numeric,
-  p_only_channel text default 'all'
+  p_only_channel text default 'all',
+  p_delay_sec integer default 0
 )
 returns jsonb
 language plpgsql
@@ -755,11 +827,19 @@ declare
   v_mode_label text := case when p_mode = 'retirada' then 'RETIRADA NO LOCAL' else 'DELIVERY' end;
   v_items_text text := '';
   v_item jsonb;
+  v_unit_price numeric;
+  v_qty numeric;
   v_tg_text text;
   v_tg_body jsonb;
+  v_ntfy_topic text := '';
   v_ntfy_body jsonb;
   v_sent_tg boolean := false;
   v_sent_ntfy boolean := false;
+  v_tg_req_id bigint := null;
+  v_ntfy_req_id bigint := null;
+  v_tg_error text := '';
+  v_ntfy_error text := '';
+  v_delay integer := least(greatest(coalesce(p_delay_sec, 0), 0), 30);
 begin
   select * into v_cfg from public.store_settings where id = 1;
   if not found then
@@ -769,10 +849,21 @@ begin
   if p_items is not null and jsonb_typeof(p_items) = 'array' then
     for v_item in select * from jsonb_array_elements(p_items)
     loop
+      begin
+        v_unit_price := coalesce(nullif(btrim(coalesce(v_item->>'unitPrice', '')), '')::numeric, 0);
+      exception when others then
+        v_unit_price := 0;
+      end;
+      begin
+        v_qty := greatest(1, coalesce(nullif(btrim(coalesce(v_item->>'qty', '')), '')::numeric, 1));
+      exception when others then
+        v_qty := 1;
+      end;
+
       v_items_text := v_items_text
-        || '• ' || coalesce(v_item->>'qty', '1') || 'x '
+        || '• ' || trunc(v_qty)::text || 'x '
         || coalesce(v_item->>'name', 'Item')
-        || ' (' || public._brisa_fmt_brl(coalesce((v_item->>'unitPrice')::numeric, 0) * coalesce((v_item->>'qty')::numeric, 1)) || ')'
+        || ' (' || public._brisa_fmt_brl(v_unit_price * v_qty) || ')'
         || E'\n';
     end loop;
   end if;
@@ -814,34 +905,45 @@ begin
         );
       end if;
 
-      perform net.http_post(
+      select net.http_post(
         url := 'https://api.telegram.org/bot' || btrim(v_cfg.telegram_bot_token) || '/sendMessage',
-        headers := '{"Content-Type": "application/json"}'::jsonb,
         body := v_tg_body,
+        params := '{}'::jsonb,
+        headers := '{"Content-Type": "application/json"}'::jsonb,
         timeout_milliseconds := 5000
-      );
+      ) into v_tg_req_id;
       v_sent_tg := true;
     exception when others then
       v_sent_tg := false;
+      v_tg_error := SQLERRM;
     end;
   end if;
 
-  -- B) Disparo para NTFY.SH (Prioridade 5 / Urgente direto do servidor)
-  if p_only_channel in ('all', 'ntfy')
-     and btrim(coalesce(v_cfg.ntfy_topic, '')) <> '' then
+  -- B) Disparo para NTFY.SH (Prioridade 5 / Urgente direto do servidor Supabase — sem bloqueio CORS!)
+  v_ntfy_topic := public._brisa_clean_ntfy_topic(v_cfg.ntfy_topic);
+  if p_only_channel in ('all', 'ntfy') and v_ntfy_topic <> '' then
     begin
       v_ntfy_body := jsonb_build_object(
-        'topic', btrim(v_cfg.ntfy_topic),
-        'title', 'NOVO PEDIDO #' || p_order_id || ' — ' || v_total_str || '!',
-        'message', 'Cliente: ' || p_customer_name || ' (' || p_phone || ')' || E'\n'
+        'topic', v_ntfy_topic,
+        'title', 'NOVO PEDIDO #' || coalesce(p_order_id, '0') || ' - ' || v_total_str || '!',
+        'message', 'Cliente: ' || coalesce(p_customer_name, 'Cliente') || ' (' || coalesce(p_phone, '') || ')' || E'\n'
                    || 'Modalidade: ' || v_mode_label
-                   || case when p_mode <> 'retirada' and btrim(coalesce(p_address, '')) <> '' then ' — ' || p_address else '' end || E'\n'
-                   || 'Pagamento: ' || coalesce(nullif(btrim(p_payment), ''), 'Pix') || E'\n'
+                   || case when p_mode <> 'retirada' and btrim(coalesce(p_address, '')) <> ''
+                           then ' - ' || p_address
+                                || case when btrim(coalesce(p_neighborhood, '')) <> '' then ' (' || p_neighborhood || ')' else '' end
+                           else '' end || E'\n'
+                   || 'Pagamento: ' || coalesce(nullif(btrim(p_payment), ''), 'Pix')
+                   || case when btrim(coalesce(p_change_for, '')) <> '' then ' | Troco: ' || p_change_for else '' end || E'\n'
                    || case when v_items_text <> '' then E'Itens:\n' || rtrim(v_items_text, E'\n') || E'\n' else '' end
                    || 'TOTAL: ' || v_total_str,
         'priority', 5,
         'tags', jsonb_build_array('rotating_light', 'icecream', 'moneybag')
       );
+
+      -- Usa delay nativo do servidor ntfy (evita pg_sleep / statement_timeout no Supabase!)
+      if v_delay > 0 then
+        v_ntfy_body := v_ntfy_body || jsonb_build_object('delay', v_delay::text || 's');
+      end if;
 
       if btrim(coalesce(v_cfg.panel_url, '')) like 'https://%' then
         v_ntfy_body := v_ntfy_body || jsonb_build_object(
@@ -852,27 +954,34 @@ begin
         );
       end if;
 
-      perform net.http_post(
+      select net.http_post(
         url := 'https://ntfy.sh/',
-        headers := '{"Content-Type": "application/json"}'::jsonb,
         body := v_ntfy_body,
+        params := '{}'::jsonb,
+        headers := '{"Content-Type": "application/json"}'::jsonb,
         timeout_milliseconds := 5000
-      );
+      ) into v_ntfy_req_id;
       v_sent_ntfy := true;
     exception when others then
       v_sent_ntfy := false;
+      v_ntfy_error := SQLERRM;
     end;
   end if;
 
   return jsonb_build_object(
     'ok', (v_sent_tg or v_sent_ntfy),
     'telegramSent', v_sent_tg,
-    'ntfySent', v_sent_ntfy
+    'telegramRequestId', v_tg_req_id,
+    'telegramError', v_tg_error,
+    'ntfySent', v_sent_ntfy,
+    'ntfyTopic', v_ntfy_topic,
+    'ntfyRequestId', v_ntfy_req_id,
+    'ntfyError', v_ntfy_error
   );
 end;
 $$;
 
--- 6. Trigger automático: dispara push server-side em TODO novo pedido inserido!
+-- 7. Trigger automático: dispara push server-side em TODO novo pedido inserido!
 create or replace function public._brisa_trg_notify_new_order()
 returns trigger
 language plpgsql
@@ -891,7 +1000,8 @@ begin
     NEW.change_for,
     NEW.items,
     NEW.subtotal,
-    'all'
+    'all',
+    0
   );
   return NEW;
 exception when others then
@@ -906,7 +1016,7 @@ create trigger trg_brisa_order_push_alert
   for each row
   execute function public._brisa_trg_notify_new_order();
 
--- 7. RPC 14 (Lojista): Ler configuração de alertas (validado por PIN)
+-- 8. RPC 14 (Lojista): Ler configuração de alertas (validado por PIN)
 create or replace function public.brisa_admin_get_alert_config(p_pin text)
 returns jsonb
 language plpgsql
@@ -928,13 +1038,13 @@ begin
     'telegramTokenHint', case when char_length(coalesce(v_cfg.telegram_bot_token, '')) > 10
                               then left(v_cfg.telegram_bot_token, 6) || '...' || right(v_cfg.telegram_bot_token, 4)
                               else '' end,
-    'ntfyTopic', coalesce(v_cfg.ntfy_topic, ''),
+    'ntfyTopic', public._brisa_clean_ntfy_topic(v_cfg.ntfy_topic),
     'panelUrl', coalesce(v_cfg.panel_url, '')
   );
 end;
 $$;
 
--- 8. RPC 15 (Lojista): Salvar configuração de Telegram / ntfy (validado por PIN)
+-- 9. RPC 15 (Lojista): Salvar configuração de Telegram e/ou ntfy (validado por PIN)
 create or replace function public.brisa_admin_save_alert_config(
   p_pin text,
   p_telegram_token text default null,
@@ -959,7 +1069,7 @@ begin
   set
     telegram_bot_token = case when p_telegram_token is not null then btrim(p_telegram_token) else telegram_bot_token end,
     telegram_chat_id   = case when p_telegram_chat_id is not null then btrim(p_telegram_chat_id) else telegram_chat_id end,
-    ntfy_topic         = case when p_ntfy_topic is not null then btrim(p_ntfy_topic) else ntfy_topic end,
+    ntfy_topic         = case when p_ntfy_topic is not null then public._brisa_clean_ntfy_topic(p_ntfy_topic) else ntfy_topic end,
     panel_url          = case when p_panel_url is not null then btrim(p_panel_url) else panel_url end,
     updated_at         = now()
   where id = 1;
@@ -968,19 +1078,22 @@ begin
 end;
 $$;
 
--- 9. RPC 16 (Lojista): Enviar alerta de teste direto do servidor (suporta atraso p/ testar tela bloqueada!)
+-- 10. RPC 16 (Lojista): Enviar alerta de teste direto do servidor Supabase
+-- statement_timeout = 20s garante que o teste com atraso no Telegram não seja abortado pelo timeout de 3s da role anon
 create or replace function public.brisa_admin_test_alert(
   p_pin text,
-  p_channel text default 'telegram',
+  p_channel text default 'ntfy',
   p_delay_sec integer default 0
 )
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, extensions, net
+set statement_timeout = '20s'
 as $$
 declare
   v_cfg public.store_settings;
+  v_channel text := lower(coalesce(nullif(btrim(p_channel), ''), 'ntfy'));
   v_delay integer := least(greatest(coalesce(p_delay_sec, 0), 0), 15);
   v_res jsonb;
 begin
@@ -989,7 +1102,8 @@ begin
     return jsonb_build_object('ok', false, 'error', 'PIN do lojista incorreto.');
   end if;
 
-  if v_delay > 0 then
+  -- Para Telegram, aguarda antes de enviar; para ntfy, usa o delay nativo no payload (commit imediato!)
+  if v_delay > 0 and v_channel in ('telegram', 'all') then
     perform pg_sleep(v_delay);
   end if;
 
@@ -1004,13 +1118,60 @@ begin
     '',
     '[{"qty":1,"name":"Ferrero Rocher (Copo Trufado 400 ml)","unitPrice":22},{"qty":1,"name":"Brisa Supremo 300 ml","unitPrice":16}]'::jsonb,
     38.00,
-    coalesce(nullif(btrim(p_channel), ''), 'telegram')
+    v_channel,
+    case when v_channel = 'ntfy' then v_delay else 0 end
   );
 
   return v_res;
 end;
 $$;
 
+-- 11. RPC 17 (Lojista): Consultar últimos retornos HTTP do pg_net para diagnóstico rápido
+create or replace function public.brisa_admin_check_alert_logs(p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, net
+as $$
+declare
+  v_cfg public.store_settings;
+  v_logs jsonb := '[]'::jsonb;
+begin
+  select * into v_cfg from public.store_settings where id = 1;
+  if coalesce(p_pin, '') <> coalesce(v_cfg.admin_pin, '1234') then
+    return jsonb_build_object('authorized', false, 'error', 'PIN do lojista incorreto.');
+  end if;
+
+  begin
+    select coalesce(
+      jsonb_agg(
+        jsonb_build_object(
+          'id', r.id,
+          'statusCode', r.status_code,
+          'timedOut', r.timed_out,
+          'errorMsg', coalesce(r.error_msg, ''),
+          'created', r.created
+        )
+        order by r.created desc
+      ),
+      '[]'::jsonb
+    )
+    into v_logs
+    from (
+      select id, status_code, timed_out, error_msg, created
+      from net._http_response
+      order by created desc
+      limit 5
+    ) r;
+  exception when others then
+    return jsonb_build_object('authorized', true, 'logs', '[]'::jsonb, 'note', SQLERRM);
+  end;
+
+  return jsonb_build_object('authorized', true, 'logs', v_logs);
+end;
+$$;
+
 grant execute on function public.brisa_admin_get_alert_config(text) to anon, authenticated;
 grant execute on function public.brisa_admin_save_alert_config(text, text, text, text, text) to anon, authenticated;
 grant execute on function public.brisa_admin_test_alert(text, text, integer) to anon, authenticated;
+grant execute on function public.brisa_admin_check_alert_logs(text) to anon, authenticated;
