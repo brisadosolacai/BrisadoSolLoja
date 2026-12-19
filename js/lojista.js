@@ -929,10 +929,10 @@
 
   async function loadCloudAlertConfigSilent() {
     if (S.getBackendMode() !== "supabase") return;
-    if (localStorage.getItem(CLOUD_ALERTS_FLAG) !== "1") return;
     try {
       const res = await S.callCloudRpc("brisa_admin_get_alert_config", { p_pin: state.pin });
       if (res && res.authorized) {
+        localStorage.setItem(CLOUD_ALERTS_FLAG, "1");
         cloudAlertConfig = {
           loaded: true,
           telegramConfigured: Boolean(res.telegramConfigured),
@@ -1093,29 +1093,37 @@
           </button>
         </div>
 
-        <!-- Bloco 3: Alternativa ntfy (Corrigida + Guia para destravar Tela Bloqueada) -->
+        <!-- Bloco 3: App ntfy (Disparo 100% pelo Servidor Supabase — sem bloqueio CORS!) -->
         <div class="alert-setting-box ntfy-box">
           <div class="alert-box-head">
-            <h4>📱 3. Alternativa: App ntfy (Guia p/ Destravar Tela Bloqueada)</h4>
-            <p>Se quiser usar o app <strong>ntfy</strong> com a tela bloqueada, o celular bloqueia por padrão se a bateria estiver otimizada. Faça os ajustes abaixo e teste com o botão de <strong>10s</strong>:</p>
+            <h4>📱 3. App ntfy (Push Urgente pelo Servidor Supabase)</h4>
+            <p>O envio do <strong>ntfy</strong> agora sai direto do <strong>servidor Supabase</strong> (evitando bloqueio CORS do navegador) com Prioridade 5 (Urgente). Salve o canal abaixo e teste:</p>
           </div>
 
-          <div class="ntfy-topic-box">
+          <div class="ntfy-topic-box" style="margin-bottom:10px;">
             <div style="min-width:0;flex:1;">
-              <small>Canal privado da Brisa do Sol Açaí:</small>
-              <code id="ntfyTopicDisplay">${S.escapeHtml(topic || "Não configurado")}</code>
+              <small>Canal privado da Brisa do Sol Açaí (digite este mesmo nome no app ntfy):</small>
+              <input type="text" id="ntfyTopicInput" value="${S.escapeHtml(topic || "brisadosol-pedidos-8k4m9p2x")}" placeholder="brisadosol-pedidos-8k4m9p2x" style="width:100%;margin-top:4px;padding:7px 10px;border-radius:10px;border:1.5px solid var(--border);font-weight:700;color:var(--purple);font-family:monospace;">
             </div>
             <button type="button" class="btn btn-soft btn-sm" id="copyNtfyTopicBtn">📋 Copiar</button>
           </div>
 
           <div class="tg-actions-row" style="margin-top:10px;">
+            ${isSupabaseMode ? `<button type="button" class="btn btn-purple-outline btn-sm" id="saveNtfyCloudBtn">💾 Salvar Canal no Supabase</button>` : ""}
             <button type="button" class="btn btn-purple btn-sm" id="sendTestPushBtn" style="flex:1;">📲 Testar ntfy Agora</button>
-            <button type="button" class="btn btn-green btn-sm" id="sendTestPushDelayBtn" style="flex:1;">⏱️ Testar em 10s (Bloqueie a tela!)</button>
+            <button type="button" class="btn btn-green btn-sm" id="sendTestPushDelayBtn" style="flex:1;">⏱️ Testar em 10s (Bloqueie!)</button>
+            ${isSupabaseMode ? `<button type="button" class="btn btn-soft btn-sm" id="checkAlertLogsBtn">🔍 Ver Logs</button>` : ""}
           </div>
-          <p class="ntfy-hint" id="testPushStatus">Envio atualizado com Prioridade 5 (Urgente) e agendamento no servidor ntfy para teste real com tela bloqueada.</p>
+          <p class="ntfy-hint" id="testPushStatus">${
+            isSupabaseMode
+              ? cloudAlertConfig.loaded && cloudAlertConfig.ntfyTopic
+                ? `✅ Canal <code>${S.escapeHtml(cloudAlertConfig.ntfyTopic)}</code> ativo no servidor Supabase! Clique em <strong>Testar ntfy Agora</strong>.`
+                : `Rode <code>supabase/alerts_upgrade.sql</code> no SQL Editor do Supabase e clique em <strong>Salvar Canal no Supabase</strong>.`
+              : "Envio atualizado com Prioridade 5 (Urgente) no app ntfy."
+          }</p>
 
           <div class="ntfy-fix-checklist">
-            <strong>🔧 Por que o ntfy não toca com a tela bloqueada? Verifique estes 3 itens no celular:</strong>
+            <strong>🔧 Para o ntfy tocar forte com a tela bloqueada, verifique no celular:</strong>
             <ul>
               <li><strong>Android (Samsung / Xiaomi / Motorola):</strong> Segure o ícone do <code>ntfy</code> → <em>Informações do app → Bateria →</em> marque <strong>Sem restrições</strong>. Dentro do app <code>ntfy</code> → <em>Configurações</em> → ative <strong>Entrega instantânea (Instant Delivery)</strong>. Em <em>Notificações → Categorias → Máxima/Urgente</em> → ative <strong>Tela de bloqueio + Pop-up + Som</strong>.</li>
               <li><strong>iPhone (iOS):</strong> <em>Ajustes → Notificações → ntfy</em> → ative <strong>Tela Bloqueada</strong>, <strong>Banners (Persistente)</strong> e <strong>Sons</strong>. Se criou o canal antes de liberar notificações, apague o canal no <code>ntfy</code> e adicione novamente.</li>
@@ -1259,28 +1267,111 @@
 
     document.getElementById("simulateAlertBtn")?.addEventListener("click", simulateIncomingOrderAlert);
 
-    // ---- Eventos ntfy ----
+    // ---- Eventos ntfy (Servidor Supabase + Fallback Local) ----
+    function getTypedNtfyTopic() {
+      const raw = document.getElementById("ntfyTopicInput")?.value || topic || "";
+      return A.sanitizeTopic(raw);
+    }
+
     document.getElementById("copyNtfyTopicBtn")?.addEventListener("click", async () => {
-      if (!topic) return;
+      const curTopic = getTypedNtfyTopic();
+      if (!curTopic) return;
       try {
-        await navigator.clipboard.writeText(topic);
+        await navigator.clipboard.writeText(curTopic);
         showToast("Canal copiado! Cole no app ntfy do seu celular.");
       } catch {
-        showToast(`Canal: ${topic}`);
+        showToast(`Canal: ${curTopic}`);
       }
     });
 
-    async function runNtfyTest(delayStr) {
+    async function saveNtfyTopicToCloud(silent) {
+      const curTopic = getTypedNtfyTopic();
       const statusEl = document.getElementById("testPushStatus");
-      if (!topic) {
-        showToast("Configure um canal ntfyTopic em js/cloud-config.js.");
+      if (!curTopic) {
+        if (statusEl) statusEl.innerHTML = `<strong style="color:var(--danger);">Digite um nome de canal válido (ex: brisadosol-pedidos-8k4m9p2x).</strong>`;
+        return false;
+      }
+      A.savePrefs({ ntfyTopicOverride: curTopic });
+      if (!isSupabaseMode) return true;
+      try {
+        const res = await S.callCloudRpc("brisa_admin_save_alert_config", {
+          p_pin: state.pin,
+          p_ntfy_topic: curTopic,
+          p_panel_url: defaultPanelUrl || ""
+        });
+        if (!res || !res.ok) throw new Error(res?.error || "Erro ao salvar canal no Supabase.");
+        localStorage.setItem(CLOUD_ALERTS_FLAG, "1");
+        cloudAlertConfig = {
+          loaded: true,
+          telegramConfigured: Boolean(res.telegramConfigured),
+          telegramChatId: res.telegramChatId || cloudAlertConfig.telegramChatId || "",
+          telegramTokenHint: res.telegramTokenHint || cloudAlertConfig.telegramTokenHint || "",
+          ntfyTopic: res.ntfyTopic || curTopic,
+          panelUrl: res.panelUrl || defaultPanelUrl || ""
+        };
+        if (!silent) {
+          showToast(`Canal ntfy "${curTopic}" salvo no Supabase!`);
+          if (statusEl) {
+            statusEl.innerHTML = `<strong style="color:var(--green);">✅ Canal <code>${S.escapeHtml(curTopic)}</code> salvo no servidor Supabase! Agora clique em "Testar ntfy Agora".</strong>`;
+          }
+        }
+        return true;
+      } catch (err) {
+        if (statusEl) {
+          statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Erro no Supabase (${S.escapeHtml(err?.message || "RPC não encontrada")}). Cole e execute o arquivo atualizado <code>supabase/alerts_upgrade.sql</code> no SQL Editor do Supabase.</strong>`;
+        }
+        return false;
+      }
+    }
+
+    document.getElementById("saveNtfyCloudBtn")?.addEventListener("click", () => saveNtfyTopicToCloud(false));
+
+    async function runNtfyTest(delaySec) {
+      const statusEl = document.getElementById("testPushStatus");
+      const curTopic = getTypedNtfyTopic();
+      if (!curTopic) {
+        showToast("Informe o canal ntfy antes de testar.");
         return;
       }
-      if (statusEl) {
-        statusEl.innerHTML = delayStr
-          ? `<strong style="color:var(--purple);">⏳ Agendando no servidor ntfy para daqui a 10 segundos...</strong>`
-          : "⏳ Enviando push urgente de teste (Prioridade 5)...";
+
+      if (isSupabaseMode) {
+        if (statusEl) {
+          statusEl.innerHTML = delaySec > 0
+            ? `<strong style="color:var(--purple);">⏳ Enviando agendamento (10s) pelo servidor Supabase...</strong>`
+            : "⏳ Disparando push urgente pelo servidor Supabase (pg_net)...";
+        }
+        const savedOk = await saveNtfyTopicToCloud(true);
+        if (!savedOk) return;
+        try {
+          const res = await S.callCloudRpc("brisa_admin_test_alert", {
+            p_pin: state.pin,
+            p_channel: "ntfy",
+            p_delay_sec: delaySec || 0
+          });
+          if (res && res.ntfySent) {
+            if (statusEl) {
+              statusEl.innerHTML = delaySec > 0
+                ? `<strong style="color:var(--green);">⏱️ AGENDADO PELO SUPABASE (ID #${S.escapeHtml(String(res.ntfyRequestId || "ok"))})! BLOQUEIE A TELA AGORA — chegará em ${delaySec}s no canal <code>${S.escapeHtml(res.ntfyTopic || curTopic)}</code>!</strong>`
+                : `<strong style="color:var(--green);">✅ Push URGENTE enviado pelo servidor Supabase (ID #${S.escapeHtml(String(res.ntfyRequestId || "ok"))}) para <code>${S.escapeHtml(res.ntfyTopic || curTopic)}</code>! Confira o app ntfy no celular.</strong>`;
+            }
+            showToast(delaySec > 0 ? "Bloqueie a tela! Chegará em 10s." : "Push ntfy disparado pelo Supabase!");
+            return;
+          }
+          const detailErr = res?.ntfyError || res?.error || "Verifique se a extensão pg_net está ativa no Supabase.";
+          if (statusEl) {
+            statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ O Supabase não conseguiu enviar para o ntfy: <code>${S.escapeHtml(detailErr)}</code></strong>`;
+          }
+          return;
+        } catch (err) {
+          if (statusEl) {
+            statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Erro ao chamar alerta no Supabase: <code>${S.escapeHtml(err?.message || "erro")}</code>. Execute o arquivo atualizado <code>supabase/alerts_upgrade.sql</code> no SQL Editor.</strong>`;
+          }
+          return;
+        }
       }
+
+      // Modo local / offline sem Supabase
+      const delayStr = delaySec > 0 ? `${delaySec}s` : "";
       const res = await A.sendRemotePushAlert(
         {
           id: "TESTE",
@@ -1292,25 +1383,48 @@
           subtotal: 22.0,
           items: [{ qty: 1, name: "Ferrero Rocher 400 ml (Teste)", unitPrice: 22.0 }]
         },
-        topic,
+        curTopic,
         delayStr ? { delay: delayStr } : {}
       );
       if (res && res.ok) {
         if (statusEl) {
           statusEl.innerHTML = delayStr
-            ? `<strong style="color:var(--green);">⏱️ AGENDADO NO SERVIDOR! BLOQUEIE A TELA DO CELULAR AGORA — o alerta vai chegar em 10 segundos no canal "${S.escapeHtml(topic)}"!</strong>`
-            : `<strong style="color:var(--green);">✅ Push URGENTE (Prioridade 5) enviado para "${S.escapeHtml(topic)}"! Confira no app ntfy do celular.</strong>`;
+            ? `<strong style="color:var(--green);">⏱️ AGENDADO! BLOQUEIE A TELA AGORA — chegará em 10s no canal "${S.escapeHtml(curTopic)}"!</strong>`
+            : `<strong style="color:var(--green);">✅ Push URGENTE enviado para "${S.escapeHtml(curTopic)}"!</strong>`;
         }
         showToast(delayStr ? "Bloqueie a tela! Chegará em 10s." : "Push ntfy enviado!");
       } else {
         if (statusEl) {
-          statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Não foi possível enviar agora (${S.escapeHtml(res?.error || "HTTP " + (res?.status || "erro"))}). Verifique sua internet.</strong>`;
+          statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Não foi possível enviar direto pelo navegador (${S.escapeHtml(res?.error || "HTTP " + (res?.status || "bloqueado por CORS"))}). Use o Supabase conectado.</strong>`;
         }
       }
     }
 
-    document.getElementById("sendTestPushBtn")?.addEventListener("click", () => runNtfyTest(""));
-    document.getElementById("sendTestPushDelayBtn")?.addEventListener("click", () => runNtfyTest("10s"));
+    document.getElementById("sendTestPushBtn")?.addEventListener("click", () => runNtfyTest(0));
+    document.getElementById("sendTestPushDelayBtn")?.addEventListener("click", () => runNtfyTest(10));
+
+    document.getElementById("checkAlertLogsBtn")?.addEventListener("click", async () => {
+      const statusEl = document.getElementById("testPushStatus");
+      if (statusEl) statusEl.textContent = "🔍 Consultando últimos envios HTTP no Supabase (net._http_response)...";
+      try {
+        const res = await S.callCloudRpc("brisa_admin_check_alert_logs", { p_pin: state.pin });
+        const logs = (res && Array.isArray(res.logs)) ? res.logs : [];
+        if (!logs.length) {
+          if (statusEl) statusEl.innerHTML = `<strong style="color:var(--purple);">ℹ️ Nenhum disparo HTTP registrado ainda em <code>net._http_response</code>. Clique em "Testar ntfy Agora" e aguarde 2 segundos antes de consultar.</strong>`;
+          return;
+        }
+        const summary = logs
+          .map((l) => `#${l.id}: HTTP ${l.statusCode ?? "pendente"}${l.timedOut ? " (timeout)" : ""}${l.errorMsg ? " — " + l.errorMsg : ""}`)
+          .join(" | ");
+        if (statusEl) {
+          statusEl.innerHTML = `<strong>📋 Últimos envios do Supabase:</strong> <code>${S.escapeHtml(summary)}</code>`;
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.innerHTML = `<strong style="color:var(--danger);">⚠️ Rode o arquivo atualizado <code>supabase/alerts_upgrade.sql</code> no SQL Editor do Supabase para habilitar o diagnóstico de logs.</strong>`;
+        }
+      }
+    });
   }
 
   function computeAdminSyncSig(orders, accounts) {

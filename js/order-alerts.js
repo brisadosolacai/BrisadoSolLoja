@@ -178,6 +178,7 @@ window.BRISA_ALERTS = (function () {
 
   function stopVibration() {
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
       try {
         navigator.vibrate(0);
       } catch {}

@@ -523,9 +523,8 @@ window.BRISA_STORAGE = (function () {
       notify("brisa:auth-changed");
       notify("brisa:orders-changed");
       broadcastOrderSync({ type: "order-created", orderId: data.order?.id, phone: cleanPhone });
-      if (window.BRISA_ALERTS && data.order) {
-        window.BRISA_ALERTS.sendRemotePushAlert(data.order).catch(() => {});
-      }
+      // No modo Supabase, o push ntfy/Telegram é disparado 100% server-side pelo trigger trg_brisa_order_push_alert
+      // (evita bloqueio CORS de browser no ntfy.sh e evita alertas duplicados).
       return data.order;
     }
 
